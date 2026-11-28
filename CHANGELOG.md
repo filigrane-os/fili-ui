@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- `FiliIcon`: the icons of a document viewer (Épreuve): `zoom-out`, `rotate-cw` (with `reset` for the other way), `info`,
+  `highlighter`, `printer`, `arrow-up-right`, `file-text`, `file-plus`, `book-open`, `sticky-note`, `line`, `list-ordered`, `grid`,
+  `flip-horizontal`, `flip-vertical`, `presentation`.
+- `FiliSidebar`: `flick`, its scrolling list, for content that draws only what is in view (page thumbnails).
+
 ## 0.7.1
 
 - A stronger selection: the accent wash of a selected row, tab or tile is twice as dense (28 % instead of 14 %, hover 34 %,
