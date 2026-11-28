@@ -7,6 +7,8 @@ Rectangle {
     id: sb
     default property alias content: col.data
     property alias actions: bottomRow.data
+    // The scrolling list, for content that draws only what is in view (the page thumbnails of Épreuve)
+    readonly property alias flick: fl
 
     implicitWidth: FiliTheme.sidebarWidth
     color: FiliTheme.backgroundDeep
