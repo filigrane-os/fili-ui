@@ -1,4 +1,4 @@
-// Segmented switch of a header: n segments in a capsule (like the navigation capsule), the active one on `surfaceHover` with
+// Segmented switch of a header: n segments in a `surface` capsule without a frame, the active one on `surfaceHover` with
 // its pictogram in `accentColor`. By default two segments, list and grid, with drawn pictograms (three bars, four squares: no icon
 // font): `chose("list" | "grid")`. `modes` gives another set: [{ key, icon, tip }] (`icon`: the name of a FiliIcon), such as where
 // the reader goes in a mail window (automatic, right, below); `chose(key)` is emitted and the owner sets `mode`. On the accent
@@ -23,8 +23,8 @@ Rectangle {
     implicitHeight: 30
     radius: 8
     color: accented ? FiliTheme.alpha(ink, 0.12) : FiliTheme.surface
-    border.width: FiliTheme.borderWidth
-    border.color: accented ? FiliTheme.alpha(ink, 0.3) : FiliTheme.border
+    border.width: accented ? FiliTheme.borderWidth : 0
+    border.color: FiliTheme.alpha(ink, 0.3)
     activeFocusOnTab: true
     Accessible.role: Accessible.RadioButton
     Accessible.name: items.find(i => i.key === mode)?.tip ?? mode

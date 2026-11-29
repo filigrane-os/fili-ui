@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.9.0
+
+The "night ink" look of Facteur, for every window: quieter headers, a sidebar of icons under small-capital headings.
+
+- `FiliButton`: `filled`, the one main action of a header (Write): 30 high, radius 8, filled with the accent, label and icon
+  in the background colour.
+- `FiliTextField`: `search`, the search field of a header: a magnifier on the left, no frame until it has the focus, clearable;
+  Esc on an empty field and ↓ give the focus back. `active` (a search is applied) keeps it tinted and outlined; `accented` +
+  `ink` on the accent band of a header.
+- `FiliEmptyState` (new): the Filigrane mark, faint and in tints of the text colour, over what to do ("Select a message to
+  read it"); `markWidth` 0 hides the mark.
+- `FiliSidebarSection`: the title in tracked small capitals, aligned on the icons of the rows; the fold arrow on the right, shown
+  while folded or under the pointer; `count` while folded; `autoFold: false` lets the owner keep the fold state; `cursor`
+  (keyboard cursor of a sidebar that moves it itself), `contextRequested`, `header`.
+- `FiliSidebarRow`: `iconName` (a line icon), `dotColor`, `cursor`; icons in `textSecondary` (`text` when selected) instead of
+  the accent; the count in the mono font.
+- `FiliHeader`: the second line (counts, states) in the mono font.
+- `FiliNavCapsule`: two frameless 30 x 30 arrow buttons (line chevrons) instead of a framed capsule; `backTip`, `forwardTip`,
+  `accented` + `ink`.
+- `FiliViewSwitch`: no frame around the segments (a frame stays on the accent band).
+
 ## 0.8.1
 
 - `FiliMenu`: a submenu without room on the right of the menu opens on its left instead of covering the menu (a menu

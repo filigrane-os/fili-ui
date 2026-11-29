@@ -34,6 +34,15 @@ Item {
         FiliSlider { id: slSteps; width: 200; steps: 4 }
         FiliTextField { id: tf; width: 200; clearable: true; placeholder: "Search" }
         FiliTextField { id: tfPlain; width: 200 }
+        FiliTextField { id: sf; width: 200; search: true; placeholder: "Search" }
+        FiliButton { id: fb; filled: true; iconName: "pencil"; label: "Write" }
+        FiliSidebarSection {
+            id: ownSec
+            title: "Account"
+            autoFold: false
+            FiliSidebarRow { id: ownRow; label: "Inbox"; iconName: "inbox" }
+        }
+        FiliEmptyState { id: empty; width: 300; height: 120; text: "Select a message to read it" }
         FiliTextField { id: tfSecret; visible: false; width: 200; secret: true; clearable: true; text: "hunter2" }
         FiliTabBar { id: manyTabs; visible: false; width: 300; model: ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight"] }
         FiliSelect { id: se; width: 160; model: [{ label: "One", value: 1 }, { label: "Two", value: 2, off: true }, { label: "Three", value: 3 }]; current: 1 }
@@ -111,6 +120,10 @@ Item {
     SignalSpy { id: movedSpy; target: sl; signalName: "moved" }
     SignalSpy { id: stepsSpy; target: slSteps; signalName: "moved" }
     SignalSpy { id: clearedSpy; target: tf; signalName: "cleared" }
+    SignalSpy { id: sfClearedSpy; target: sf; signalName: "cleared" }
+    SignalSpy { id: sfAcceptedSpy; target: sf; signalName: "accepted" }
+    SignalSpy { id: fbSpy; target: fb; signalName: "clicked" }
+    SignalSpy { id: ownSecSpy; target: ownSec; signalName: "toggled" }
     SignalSpy { id: pickedSpy; target: se; signalName: "picked" }
     SignalSpy { id: rowSpy; target: row1; signalName: "clicked" }
     SignalSpy { id: layerSpy; target: layerRow; signalName: "clicked" }
@@ -196,6 +209,51 @@ Item {
             keyClick(Qt.Key_Escape);
             compare(tf.text, "", "Esc clears too");
             compare(clearedSpy.count, 2);
+        }
+        function test_a_search_field_gives_the_focus_back() {
+            compare(sf.height, 30);
+            compare(sf.border.width, 0, "no frame until it has the focus");
+            sf.focusField();
+            compare(sf.border.width, FiliTheme.borderWidth);
+            keyClick(Qt.Key_A);
+            keyClick(Qt.Key_Return);
+            compare(sfAcceptedSpy.count, 1);
+            sf.focusField();
+            keyClick(Qt.Key_Escape);
+            compare(sf.text, "", "Esc clears the words first");
+            compare(sf.hasFocus, true);
+            keyClick(Qt.Key_Escape);
+            compare(sf.hasFocus, false, "Esc on an empty field leaves it");
+            compare(sfClearedSpy.count, 2);
+            sf.focusField();
+            keyClick(Qt.Key_Down);
+            compare(sf.hasFocus, false, "Down hands the keys back to the results");
+            sf.active = true;
+            compare(sf.border.width, FiliTheme.borderWidth, "an applied search keeps its outline");
+            sf.active = false;
+        }
+        function test_a_filled_button_is_the_main_action() {
+            compare(fb.height, 30);
+            compare(fb.color, FiliTheme.accentColor);
+            const p = center(fb);
+            mouseClick(root, p.x, p.y);
+            compare(fbSpy.count, 1);
+        }
+        function test_a_section_folded_by_its_owner_only_asks() {
+            const h = ownSec.mapToItem(root, 40, FiliTheme.space4 + FiliTheme.sideRowHeight / 2);
+            mouseClick(root, h.x, h.y);
+            compare(ownSecSpy.count, 1);
+            compare(ownSec.folded, false, "the owner decides");
+            ownSec.folded = true;
+            compare(ownRow.visible, false);
+            ownSec.folded = false;
+        }
+        function test_the_empty_state_says_what_to_do() {
+            compare(empty.Accessible.name, "Select a message to read it");
+            verify(empty.implicitHeight > 40, "the mark is over the sentence");
+            empty.markWidth = 0;
+            tryVerify(() => empty.implicitHeight < 40, 1000, "no mark in a small pane");
+            empty.markWidth = 150;
         }
         function test_a_tab_can_opt_out_of_closing() {
             compare(manyTabs.closableOf("One"), true);

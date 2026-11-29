@@ -2,21 +2,25 @@
 // activated by Return, Enter or Space (the superset of the variants found in the applications).
 // primary: text in accentColor (default action). `iconName`: a FiliIcon (plus, pencil…) before the label, in the text colour; use it
 // for "New" or "Add" instead of typing a "+" in the label.
+// filled: the one main action of a window header (Write in Facteur): 30 high, radius 8, filled with the accent, label and icon in
+// the window background colour; hover `accentBright`. One per window at most.
 import QtQuick
 
 Rectangle {
     id: b
     property string label
     property bool primary: false
+    property bool filled: false
     property string iconName
     property bool enabledState: true
     signal clicked()
 
-    implicitWidth: content.implicitWidth + 2 * FiliTheme.space3
-    implicitHeight: 22
-    radius: FiliTheme.radiusControl
-    color: !enabledState ? "transparent" : area.pressed ? FiliTheme.surfaceActive : area.containsMouse ? FiliTheme.surfaceHover : "transparent"
-    border.width: primary ? 1 : 0
+    implicitWidth: content.implicitWidth + 2 * (filled ? FiliTheme.space4 : FiliTheme.space3)
+    implicitHeight: filled ? 30 : 22
+    radius: filled ? 8 : FiliTheme.radiusControl
+    color: filled ? (!enabledState ? FiliTheme.surface : area.pressed ? FiliTheme.alpha(FiliTheme.accentBright, 0.85) : area.containsMouse ? FiliTheme.accentBright : FiliTheme.accentColor)
+                  : !enabledState ? "transparent" : area.pressed ? FiliTheme.surfaceActive : area.containsMouse ? FiliTheme.surfaceHover : "transparent"
+    border.width: primary && !filled ? 1 : 0
     border.color: FiliTheme.accentColor
     activeFocusOnTab: enabledState
     Accessible.role: Accessible.Button
@@ -29,12 +33,12 @@ Rectangle {
     Row {
         id: content
         anchors.centerIn: parent
-        spacing: FiliTheme.space1 + 2
+        spacing: b.filled ? FiliTheme.space2 : FiliTheme.space1 + 2
         FiliIcon {
             visible: b.iconName !== ""
             anchors.verticalCenter: parent.verticalCenter
             name: b.iconName
-            size: 14
+            size: b.filled ? 16 : 14
             color: text.color
         }
         Text {
@@ -42,8 +46,9 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: b.label
             font.family: FiliTheme.font
-            font.pixelSize: FiliTheme.sizeList
-            color: !b.enabledState ? FiliTheme.muted : b.primary ? FiliTheme.accentColor : FiliTheme.text
+            font.pixelSize: b.filled ? FiliTheme.size : FiliTheme.sizeList
+            font.weight: b.filled ? Font.Medium : Font.Normal
+            color: !b.enabledState ? FiliTheme.muted : b.filled ? FiliTheme.background : b.primary ? FiliTheme.accentColor : FiliTheme.text
         }
     }
     MouseArea {

@@ -45,3 +45,4 @@ FiliPanelSection 1.0 FiliPanelSection.qml
 FiliPanelButton 1.0 FiliPanelButton.qml
 FiliPanel 1.0 FiliPanel.qml
 FiliSettings 1.0 FiliSettings.qml
+FiliEmptyState 1.0 FiliEmptyState.qml

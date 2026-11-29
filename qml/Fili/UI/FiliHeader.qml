@@ -1,4 +1,5 @@
-// Header of a window (44): `leading` (the back/forward capsule), title (`sizeList` over a `sizeSmall` line when there is a second line, the pair centred vertically), `tools` of the view,
+// Header of a window (44): `leading` (the back/forward arrows), title (`sizeList` over a `sizeSmall` line when there is a second line, the pair centred vertically;
+// the second line, counts and states, is in the `mono` font), `tools` of the view,
 // then the close button at the far right when `closeButton` is on. Background `background`, a 1 px `border` line below. No
 // title bar or menu is drawn in the window: the window title lives in the fili-bar.
 // Children go to `tools` (right, before the close button); `leading` is for what sits left of the title.
@@ -56,7 +57,7 @@ Rectangle {
             y: h.blockHeight - baselineOffset
             text: h.subtitle
             elide: Text.ElideRight
-            font.family: FiliTheme.font
+            font.family: FiliTheme.mono
             font.pixelSize: FiliTheme.sizeSmall
             color: FiliTheme.textSecondary
         }
