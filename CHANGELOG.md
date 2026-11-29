@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1
+
+- `FiliMenu`: a submenu without room on the right of the menu opens on its left instead of covering the menu (a menu
+  opened near the right edge of the window could only reach its last entry).
+
 ## 0.8.0
 
 - `FiliIcon`: the icons of a document viewer (Épreuve): `zoom-out`, `rotate-cw` (with `reset` for the other way), `info`,

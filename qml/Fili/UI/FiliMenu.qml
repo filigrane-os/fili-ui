@@ -197,7 +197,9 @@ Item {
         visible: menu.subOpen && menu.current >= 0
         model: menu.subOpen && menu.current >= 0 ? menu.items[menu.current].children : []
         cur: menu.subCurrent
-        x: Math.min(panel.x + panel.width - 2, menu.width - width - FiliTheme.space1)
+        // On the right of the menu; against the right edge of the window, on its left (never over the menu: the pointer could
+        // not reach the other entries)
+        x: panel.x + panel.width - 2 + width <= menu.width - FiliTheme.space1 ? panel.x + panel.width - 2 : Math.max(FiliTheme.space1, panel.x - width + 2)
         y: Math.min(panel.y + FiliTheme.space1 + menu.current * menu.itemHeight, menu.height - height - FiliTheme.space1)
         onHovered: i => menu.subCurrent = i
         onChosen: i => menu.pick(model[i])
