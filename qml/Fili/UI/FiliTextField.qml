@@ -3,6 +3,9 @@
 // `suggestions` (strings, or {label, detail, value}: `value` is what the field gets when it differs from the label) show in a list under the field while it has the focus (a place, an address,
 // a contact): ↑ ↓ move in it, Enter or a click takes one (the field gets its label, `suggestionPicked(item)`), Esc closes it.
 // The owner fills the list (as the user types: `textEdited`) and empties it when it has nothing to offer.
+// `search`: the search field of a header: 30 high, radius 8, a magnifier on the left, no frame until it has the focus, clearable;
+// Esc on an empty field and ↓ give the focus back (`blurField`). `active` (a search is applied to the view) keeps it tinted and
+// outlined in the accent, focused or not. On the accent band of a header that waits for the user: `accented` with `ink`.
 import QtQuick
 import QtQuick.Window
 
@@ -13,6 +16,10 @@ Rectangle {
     property bool clearable: false
     property bool enabledState: true
     property bool error: false
+    property bool search: false
+    property bool active: false
+    property bool accented: false
+    property color ink: FiliTheme.text
     // Dots instead of the text (passwords); the × stays off. An eye at the right end shows or hides the text (`revealable`,
     // on by default); `revealed` is its state, back to hidden when the field is hidden or `secret` changes.
     property bool secret: false
@@ -41,13 +48,13 @@ Rectangle {
         suggestionPicked(item);
     }
 
-    implicitWidth: 180
-    implicitHeight: 26
-    radius: FiliTheme.radiusControl
-    color: FiliTheme.surface
+    implicitWidth: search ? 220 : 180
+    implicitHeight: search ? 30 : 26
+    radius: search ? 8 : FiliTheme.radiusControl
+    color: accented ? FiliTheme.alpha(ink, 0.12) : search && active ? FiliTheme.alpha(FiliTheme.accentColor, 0.14) : FiliTheme.surface
     opacity: enabledState ? 1 : 0.4
-    border.width: FiliTheme.borderWidth
-    border.color: error ? FiliTheme.danger : input.activeFocus ? FiliTheme.accentColor : FiliTheme.border
+    border.width: !search || input.activeFocus || active || error ? FiliTheme.borderWidth : 0
+    border.color: error ? FiliTheme.danger : accented ? (input.activeFocus ? ink : FiliTheme.alpha(ink, 0.3)) : input.activeFocus || (search && active) ? FiliTheme.accentColor : FiliTheme.border
     Accessible.role: Accessible.EditableText
     Accessible.name: placeholder
 
@@ -62,12 +69,12 @@ Rectangle {
 
     TextInput {
         id: input
-        anchors { left: parent.left; right: x.visible ? x.left : eye.visible ? eye.left : parent.right; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space1; verticalCenter: parent.verticalCenter }
+        anchors { left: lens.visible ? lens.right : parent.left; right: x.visible ? x.left : eye.visible ? eye.left : parent.right; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space1; verticalCenter: parent.verticalCenter }
         enabled: f.enabledState
         clip: true
         font.family: FiliTheme.font
-        font.pixelSize: FiliTheme.sizeList
-        color: FiliTheme.text
+        font.pixelSize: f.search ? FiliTheme.size : FiliTheme.sizeList
+        color: f.accented ? f.ink : FiliTheme.text
         selectionColor: FiliTheme.selectionText
         selectedTextColor: FiliTheme.text
         selectByMouse: true
@@ -78,16 +85,19 @@ Rectangle {
         activeFocusOnTab: true
         onAccepted: f.accepted()
         onTextEdited: f.textEdited()
-        Keys.onDownPressed: e => { if (f.suggesting) f.suggestion = (f.suggestion + 1) % f.suggestions.length; else e.accepted = false; }
+        Keys.onDownPressed: e => { if (f.suggesting) f.suggestion = (f.suggestion + 1) % f.suggestions.length; else if (f.search) f.blurField(); else e.accepted = false; }
         Keys.onUpPressed: e => { if (f.suggesting) f.suggestion = f.suggestion <= 0 ? f.suggestions.length - 1 : f.suggestion - 1; else e.accepted = false; }
         Keys.onReturnPressed: e => { if (f.suggesting && f.suggestion >= 0) f.pick(f.suggestion); else e.accepted = false; }
         Keys.onEnterPressed: e => { if (f.suggesting && f.suggestion >= 0) f.pick(f.suggestion); else e.accepted = false; }
         Keys.onEscapePressed: e => {
             if (f.suggesting)
                 f.suggestions = [];
-            else if (f.clearable && text !== "")
+            else if ((f.clearable || f.search) && text !== "")
                 f.clear();
-            else
+            else if (f.search) {
+                f.cleared();
+                f.blurField();
+            } else
                 e.accepted = false;
         }
         Text {
@@ -95,16 +105,16 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: f.placeholder
             font: input.font
-            color: FiliTheme.muted
+            color: f.accented ? FiliTheme.alpha(f.ink, 0.6) : FiliTheme.muted
         }
     }
     Text {
         id: x
-        visible: f.clearable && !f.secret && input.text !== ""
+        visible: (f.clearable || f.search) && !f.secret && input.text !== ""
         anchors { right: parent.right; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
         text: "✕"
         font.pixelSize: FiliTheme.sizeSmall
-        color: clearArea.containsMouse ? FiliTheme.text : FiliTheme.muted
+        color: f.accented ? f.ink : clearArea.containsMouse ? FiliTheme.text : FiliTheme.muted
         Accessible.role: Accessible.Button
         Accessible.name: "Clear"
         MouseArea {
@@ -132,6 +142,16 @@ Rectangle {
             cursorShape: Qt.PointingHandCursor
             onClicked: { f.revealed = !f.revealed; input.forceActiveFocus(); }
         }
+    }
+    // The magnifier of a search field (declared after the input: the tests reach the input, × and eye by index)
+    FiliIcon {
+        id: lens
+        visible: f.search
+        anchors { left: parent.left; leftMargin: FiliTheme.space2 + 2; verticalCenter: parent.verticalCenter }
+        name: "search"
+        size: 15
+        color: f.accented ? FiliTheme.alpha(f.ink, 0.7) : input.activeFocus || f.active ? FiliTheme.textSecondary : FiliTheme.muted
+        MouseArea { anchors { fill: parent; margins: -6 } onClicked: input.forceActiveFocus() }
     }
     // The list of suggestions, over the whole window (a dialog or a card does not clip it)
     Item {

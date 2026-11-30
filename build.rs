@@ -50,6 +50,7 @@ fn main() {
         "FiliPanelButton",
         "FiliPanel",
         "FiliSettings",
+        "FiliEmptyState",
     ];
     let mut module = QmlModule::new("Fili.UI")
         .qml_file(QmlFile::from("qml/Fili/UI/FiliHost.qml").singleton(true))

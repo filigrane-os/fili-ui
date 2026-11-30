@@ -16,7 +16,7 @@ Rectangle {
     Rectangle {
         anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
         width: FiliTheme.borderWidth
-        color: FiliTheme.border
+        color: FiliTheme.divider
     }
     Flickable {
         id: fl

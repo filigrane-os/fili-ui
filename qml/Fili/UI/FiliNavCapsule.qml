@@ -1,48 +1,44 @@
-// Back / forward capsule at the left of a header (a window with a history): 30 high, radius 8, `surface` with a 1 px
-// `border`; a half greys out when it has nowhere to go.
+// Back / forward arrows at the left of a header (a window with a history): two buttons of 30 x 30 side by side, no frame; hover
+// `surfaceHover`, pressed `surfaceActive`; an arrow greys out (`muted`) when it has nowhere to go. On the accent band of a header
+// that waits for the user, `accented` with `ink` draws them in tints of it.
 import QtQuick
 
-Rectangle {
+Item {
     id: c
     property bool canBack: false
     property bool canForward: false
+    property bool accented: false
+    property color ink: FiliTheme.text
+    // Names of the two buttons (tooltips and accessibility): "Back" / "Forward", or "Previous message" / "Next message"
+    property string backTip: "Back"
+    property string forwardTip: "Forward"
     signal back()
     signal forward()
 
-    implicitWidth: 68
+    implicitWidth: 2 * 30 + FiliTheme.space1
     implicitHeight: 30
-    radius: 8
-    color: FiliTheme.surface
-    border.width: FiliTheme.borderWidth
-    border.color: FiliTheme.border
 
-    component Half: Rectangle {
-        id: half
-        property string glyph
-        property bool active
-        property string name
-        signal activated()
-        width: parent.width / 2
-        height: parent.height
-        radius: 8
-        color: !active ? "transparent" : area.pressed ? FiliTheme.surfaceActive : area.containsMouse ? FiliTheme.surfaceHover : "transparent"
-        Accessible.role: Accessible.Button
-        Accessible.name: name
-        Text {
-            anchors.centerIn: parent
-            text: half.glyph
-            font.family: FiliTheme.font
-            font.pixelSize: 18
-            color: half.active ? FiliTheme.text : FiliTheme.muted
-        }
-        MouseArea {
-            id: area
-            anchors.fill: parent
-            enabled: half.active
-            hoverEnabled: true
-            onClicked: half.activated()
-        }
+    FiliIconButton {
+        width: 30
+        height: 30
+        iconSize: 18
+        accented: c.accented
+        ink: c.ink
+        name: "chevron-left"
+        tip: c.backTip
+        enabledState: c.canBack
+        onClicked: c.back()
     }
-    Half { glyph: "‹"; active: c.canBack; name: "Back"; onActivated: c.back() }
-    Half { x: parent.width / 2; glyph: "›"; active: c.canForward; name: "Forward"; onActivated: c.forward() }
+    FiliIconButton {
+        x: 30 + FiliTheme.space1
+        width: 30
+        height: 30
+        iconSize: 18
+        accented: c.accented
+        ink: c.ink
+        name: "chevron-right"
+        tip: c.forwardTip
+        enabledState: c.canForward
+        onClicked: c.forward()
+    }
 }

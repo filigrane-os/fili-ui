@@ -1,6 +1,8 @@
-// Row of a sidebar: `sideRowHeight` high, glyph (Fili Icons font) or `iconSource` at `margin`, label in `size`; the selected row
-// is on `surfaceHover` with an accent label, hover is lighter; `count` (unread, items) on the right in `sizeSmall` + `muted`.
-// Reachable with Tab, Return/Enter/Space = click.
+// Row of a sidebar: `sideRowHeight + 4` high, a line icon (`iconName`, FiliIcon), a glyph (Fili Icons font) or `iconSource` at
+// `margin`, label in `size`; the selected row is on the `selection` wash (rounded, inset), hover `hoverFill`; icons are
+// `textSecondary`, `text` on the selected row; `count` (unread, items) on the right in `mono` `sizeSmall` + `textSecondary`;
+// `dotColor` draws a colour dot instead of an icon (a label's colour). Reachable with Tab, Return/Enter/Space = click;
+// `cursor` shows the focus ring for a sidebar that moves its keyboard cursor itself (Facteur).
 import QtQuick
 
 Item {
@@ -8,6 +10,9 @@ Item {
     property string label
     property string glyph
     property url iconSource
+    property string iconName
+    property color dotColor: "transparent"
+    property bool cursor: false
     property string count
     property bool selected: false
     signal clicked()
@@ -28,7 +33,7 @@ Item {
         anchors { fill: parent; topMargin: 1; bottomMargin: 1; leftMargin: FiliTheme.space2 + 2; rightMargin: FiliTheme.space2 + 2 }
         radius: FiliTheme.radiusControl
         color: r.selected ? (area.containsMouse ? FiliTheme.selectionHover : FiliTheme.selection) : area.containsMouse ? FiliTheme.hoverFill : "transparent"
-        FocusRing { gap: 0 }
+        FocusRing { gap: 0; shown: r.activeFocus || r.cursor }
     }
     Item {
         id: icon
@@ -36,16 +41,31 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width: 16
         height: 16
+        FiliIcon {
+            visible: r.iconName !== ""
+            anchors.centerIn: parent
+            name: r.iconName
+            size: 16
+            color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+        }
+        Rectangle {
+            visible: r.iconName === "" && r.glyph === "" && r.dotColor.a > 0
+            anchors.centerIn: parent
+            width: 10
+            height: 10
+            radius: 5
+            color: r.dotColor
+        }
         Text {
-            visible: r.glyph !== ""
+            visible: r.iconName === "" && r.glyph !== ""
             anchors.centerIn: parent
             text: r.glyph
             font.family: FiliTheme.icons
             font.pixelSize: 16
-            color: r.selected ? FiliTheme.accentBright : FiliTheme.accentColor
+            color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
         }
         Image {
-            visible: r.glyph === "" && r.iconSource != ""
+            visible: r.iconName === "" && r.glyph === "" && r.iconSource != ""
             anchors.fill: parent
             sourceSize: Qt.size(32, 32)
             source: r.iconSource
@@ -64,9 +84,9 @@ Item {
         visible: r.count !== ""
         anchors { right: parent.right; rightMargin: FiliTheme.space2 + 2 + FiliTheme.space2; verticalCenter: parent.verticalCenter }
         text: r.count
-        font.family: FiliTheme.font
+        font.family: FiliTheme.mono
         font.pixelSize: FiliTheme.sizeSmall
-        color: FiliTheme.muted
+        color: FiliTheme.textSecondary
     }
     MouseArea {
         id: area

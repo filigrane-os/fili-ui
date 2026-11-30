@@ -19,6 +19,8 @@ QtObject {
     readonly property color surfaceHover: m.surface_hover
     readonly property color surfaceActive: m.surface_active
     readonly property color border: m.border
+    // Lines that split the window into parts (header, sidebar, footer, list rows): half the weight of a control border
+    readonly property color divider: alpha(border, 0.5)
     readonly property color muted: m.muted
     readonly property color textSecondary: m.text_secondary
     // Accent color (fili-theme accent): [dark, dark bright, light, light bright]; default = text color in dark mode, black (background) in light mode.
@@ -30,13 +32,14 @@ QtObject {
     readonly property color text: m.text
     readonly property color warning: m.warning
     readonly property color danger: m.danger
-    // Selection: a translucent wash of the accent over whatever is behind, so it follows the accent and the mode and never
-    // jumps a full luminosity step. Hover is a faint wash of the text colour; selected + hover is a little stronger.
+    // Selection: a lighter tone of the theme, a wash of the text colour strong enough to stand out from the background (no
+    // accent: a selected row or text is a state, the accent is kept for the main action). It follows the mode and never jumps
+    // a full luminosity step. Hover is fainter; selected + hover and pressed are a little stronger.
     readonly property color hoverFill: alpha(text, 0.06)
-    readonly property color selection: alpha(accentColor, 0.28)
-    readonly property color selectionHover: alpha(accentColor, 0.34)
-    readonly property color selectionPressed: alpha(accentColor, 0.40)
-    readonly property color selectionText: alpha(accentColor, 0.45)
+    readonly property color selection: alpha(text, 0.11)
+    readonly property color selectionHover: alpha(text, 0.14)
+    readonly property color selectionPressed: alpha(text, 0.17)
+    readonly property color selectionText: alpha(text, 0.30)
     function alpha(c, a) {
         return Qt.rgba(c.r, c.g, c.b, a);
     }

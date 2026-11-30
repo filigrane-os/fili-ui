@@ -1,7 +1,7 @@
 // The tab row of every Filigrane application (view filters, categories, folders, conversations): a band `tabBarHeight` (40) high,
-// `background`, a 1 px `border` line below; tabs `tabHeight` (28) high from `margin`, equal widths between 80 and 180, `space3`
-// apart, label in `sizeList`. The current tab is on `surfaceActive` with `weightAccent`; the others transparent in `textSecondary`;
-// hover `surfaceHover`. No underline, no border.
+// `background`, a 1 px `divider` line below; tabs the full height of the band from `margin`, square, equal widths between 80 and
+// 180, a 1 px `divider` between them, label in `sizeList`. The current tab is on `selection` (a lighter tone, never the accent)
+// with its label in `text`; the others transparent in `textSecondary`; hover `hoverFill`. No pill, no underline.
 //
 // A tab can always be moved, closed and detached, the same way everywhere:
 //  - move: drag it sideways, it follows the pointer and the others make room; `reordered(from, to)` on release (the owner reorders
@@ -43,11 +43,11 @@ Rectangle {
     property bool leaving: false
 
     readonly property int count: model.length
-    readonly property int addWidth: addable ? 28 + FiliTheme.space3 : 0
+    readonly property int addWidth: addable ? 36 + FiliTheme.borderWidth : 0
     // Equal widths, like Casier's tabs: the row shrinks to 80 before it overflows
     property real maxTabWidth: 180
-    readonly property real tabWidth: Math.max(80, Math.min(maxTabWidth, (width - 2 * FiliTheme.margin - addWidth) / Math.max(1, count) - FiliTheme.space3))
-    readonly property real slot: tabWidth + FiliTheme.space3
+    readonly property real tabWidth: Math.max(80, Math.min(maxTabWidth, (width - 2 * FiliTheme.margin - addWidth) / Math.max(1, count) - FiliTheme.borderWidth))
+    readonly property real slot: tabWidth + FiliTheme.borderWidth
 
     // More tabs than room (each tab keeps 80 at least): the wheel scrolls the row, and the current tab is brought into view
     property real scrollX: 0
@@ -90,8 +90,8 @@ Rectangle {
         id: strip
         x: FiliTheme.margin
         width: parent.width - 2 * FiliTheme.margin
-        height: FiliTheme.tabHeight
-        anchors.verticalCenter: parent.verticalCenter
+        // The tabs take the whole band, down to its line
+        height: parent.height - FiliTheme.borderWidth
         clip: bar.overflows && bar.dragFrom < 0
         WheelHandler {
             enabled: bar.overflows
@@ -109,8 +109,7 @@ Rectangle {
                 readonly property bool picked: bar.dragFrom === index
                 x: index * bar.slot - bar.scrollX + (picked ? bar.dragDx : bar.shiftOf(index))
                 width: bar.tabWidth
-                height: FiliTheme.tabHeight
-                radius: FiliTheme.radiusControl
+                height: strip.height
                 z: picked ? 10 : 0
                 opacity: picked && bar.leaving ? 0.45 : picked ? 0.9 : 1
                 color: current ? FiliTheme.selection : area.containsMouse || drop.containsDrag ? FiliTheme.hoverFill : "transparent"
@@ -183,13 +182,19 @@ Rectangle {
                         Rectangle { required property string modelData; width: 8; height: 8; radius: 4; color: modelData }
                     }
                 }
-                // The current tab: a 2 px accent line under it carries the state, so its wash can stay faint
+                // The line between two tabs (on the right of each, the first one also on its left)
                 Rectangle {
-                    visible: tab.current
-                    anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: FiliTheme.radiusControl; rightMargin: FiliTheme.radiusControl }
-                    height: 2
-                    radius: 1
-                    color: FiliTheme.accentColor
+                    visible: tab.index === 0
+                    x: -FiliTheme.borderWidth
+                    width: FiliTheme.borderWidth
+                    height: parent.height
+                    color: FiliTheme.divider
+                }
+                Rectangle {
+                    x: parent.width
+                    width: FiliTheme.borderWidth
+                    height: parent.height
+                    color: FiliTheme.divider
                 }
                 Text {
                     id: label
@@ -300,9 +305,8 @@ Rectangle {
         Rectangle {
             visible: bar.addable
             x: bar.count * bar.slot - bar.scrollX
-            width: 28
-            height: FiliTheme.tabHeight
-            radius: FiliTheme.radiusControl
+            width: 36
+            height: strip.height
             color: addArea.containsMouse ? FiliTheme.surfaceHover : "transparent"
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
@@ -317,6 +321,6 @@ Rectangle {
     Rectangle {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: FiliTheme.borderWidth
-        color: FiliTheme.border
+        color: FiliTheme.divider
     }
 }
