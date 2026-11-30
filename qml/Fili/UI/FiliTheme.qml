@@ -36,9 +36,9 @@ QtObject {
     // accent: a selected row or text is a state, the accent is kept for the main action). It follows the mode and never jumps
     // a full luminosity step. Hover is fainter; selected + hover and pressed are a little stronger.
     readonly property color hoverFill: alpha(text, 0.06)
-    readonly property color selection: alpha(text, 0.17)
-    readonly property color selectionHover: alpha(text, 0.21)
-    readonly property color selectionPressed: alpha(text, 0.25)
+    readonly property color selection: alpha(text, 0.11)
+    readonly property color selectionHover: alpha(text, 0.14)
+    readonly property color selectionPressed: alpha(text, 0.17)
     readonly property color selectionText: alpha(text, 0.30)
     function alpha(c, a) {
         return Qt.rgba(c.r, c.g, c.b, a);
