@@ -754,6 +754,18 @@ Item {
             compare(menu.visible, false);
             compare(menuSpy.count, 1, "Esc chooses nothing");
         }
+        // Hovering from an entry with a submenu to one without: current changes before subOpen, the submenu must not
+        // read the missing children (TypeError in the incident of Casier)
+        function test_menu_hover_from_submenu_to_plain_entry() {
+            failOnWarning(/TypeError/);
+            menu.openAt(20, 20, [{ id: "m", label: "More", children: [{ id: "x", label: "X" }] }, { id: "p", label: "Plain" }]);
+            menu.current = 0;
+            menu.subOpen = true;
+            menu.current = 1;
+            menu.subOpen = false;
+            compare(menu.visible, true);
+            keyClick(Qt.Key_Escape);
+        }
         // Drawn by Shapes: it must show under the software renderer of the Filigrane session too
         function test_icon_is_drawn() {
             wait(100);

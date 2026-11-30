@@ -186,16 +186,18 @@ Item {
         onHovered: i => {
             if (menu.items[i].enabled === false)
                 return;
+            menu.subOpen = false;
+            menu.subCurrent = -1;
             menu.current = i;
             menu.subOpen = !!menu.items[i].children;
-            menu.subCurrent = -1;
         }
         onChosen: i => menu.pick(menu.items[i])
     }
     Panel {
         id: sub
         visible: menu.subOpen && menu.current >= 0
-        model: menu.subOpen && menu.current >= 0 ? menu.items[menu.current].children : []
+        // The entry under the pointer may have no children (current changes before subOpen): an empty list then
+        model: menu.subOpen && menu.current >= 0 ? (menu.items[menu.current].children || []) : []
         cur: menu.subCurrent
         // On the right of the menu; against the right edge of the window, on its left (never over the menu: the pointer could
         // not reach the other entries)
