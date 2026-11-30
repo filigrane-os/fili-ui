@@ -317,6 +317,6 @@ Rectangle {
     Rectangle {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: FiliTheme.borderWidth
-        color: FiliTheme.border
+        color: FiliTheme.divider
     }
 }

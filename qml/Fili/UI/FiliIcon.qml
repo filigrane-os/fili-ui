@@ -2,7 +2,7 @@
 // name: one of the keys of `paths` (120 icons: the union of what Facteur, Conversations and Aeroport used).
 // To add one, copy its path from lucide.dev (24x24 grid) into `paths`. filled: the shape is also filled (starred).
 import QtQuick
-import QtQuick.Shapes
+import QtQuick.Window
 
 Item {
     id: icon
@@ -136,19 +136,17 @@ Item {
         "presentation": "M2 3h20 M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3 M7 21l5-5 5 5"
     })
 
-    Shape {
-        width: 24
-        height: 24
-        scale: icon.size / 24
-        transformOrigin: Item.TopLeft
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-            strokeColor: icon.color
-            strokeWidth: 2
-            fillColor: icon.filled ? icon.color : "transparent"
-            capStyle: ShapePath.RoundCap
-            joinStyle: ShapePath.RoundJoin
-            PathSvg { path: icon.paths[icon.name] || "" }
-        }
+    // Drawn as an SVG image of the path, not a Shape: the session renders in software, and there a Shape ignores the clip of
+    // a scrolling view (the icons of a scrolled message stayed over the list) and a Shape in a layer is cut. An image is
+    // clipped like any other; it is rasterised at the screen's pixel size, so it stays sharp.
+    Image {
+        anchors.fill: parent
+        readonly property real dpr: Screen.devicePixelRatio || 1
+        sourceSize: Qt.size(Math.ceil(icon.size * dpr), Math.ceil(icon.size * dpr))
+        smooth: true
+        visible: (icon.paths[icon.name] || "") !== ""
+        source: visible ? "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">'
+            + '<path d="' + icon.paths[icon.name] + '" fill="' + (icon.filled ? icon.color : "none") + '" stroke="' + icon.color
+            + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>') : ""
     }
 }

@@ -9,8 +9,8 @@ The "night ink" look of Facteur, for every window: quieter headers, a sidebar of
 - `FiliTextField`: `search`, the search field of a header: a magnifier on the left, no frame until it has the focus, clearable;
   Esc on an empty field and ↓ give the focus back. `active` (a search is applied) keeps it tinted and outlined; `accented` +
   `ink` on the accent band of a header.
-- `FiliEmptyState` (new): the Filigrane mark, faint and in tints of the text colour, over what to do ("Select a message to
-  read it"); `markWidth` 0 hides the mark.
+- `FiliEmptyState` (new): the Filigrane mark (the brand's own file for the mode: `filigrane-sombre.svg` on dark,
+  `filigrane-couleur.svg` on light, inline) over what to do ("Select a message to read it"); `markWidth` 0 hides the mark.
 - `FiliSidebarSection`: the title in tracked small capitals, aligned on the icons of the rows; the fold arrow on the right, shown
   while folded or under the pointer; `count` while folded; `autoFold: false` lets the owner keep the fold state; `cursor`
   (keyboard cursor of a sidebar that moves it itself), `contextRequested`, `header`.
@@ -19,7 +19,15 @@ The "night ink" look of Facteur, for every window: quieter headers, a sidebar of
 - `FiliHeader`: the second line (counts, states) in the mono font.
 - `FiliNavCapsule`: two frameless 30 x 30 arrow buttons (line chevrons) instead of a framed capsule; `backTip`, `forwardTip`,
   `accented` + `ink`.
-- `FiliViewSwitch`: no frame around the segments (a frame stays on the accent band).
+- `FiliViewSwitch`: no frame around the segments (a frame stays on the accent band); the current mode in `text`, not the
+  accent; `compact` (a narrow header) shows the current mode only, with a ▾ that opens the list of the modes. A mouse choice
+  no longer turns the keyboard focus ring on.
+- `FiliTheme`: the selection is a lighter tone of the theme (a wash of the text colour) instead of the accent; `divider`, the
+  lines that split the window (header, sidebar, footer, tab row, list rows) at half the weight of a control border.
+- `FiliIcon`: drawn as an SVG image of its path instead of a Shape. In the software renderer of the session a Shape ignores
+  the clip of a scrolling view (icons of a scrolled message stayed over the list).
+- `FiliHeader`: the cap height falls back to 0.8 of the font size when the glyph box comes back empty in an application
+  (the title and its second line sat high in the header).
 
 ## 0.8.1
 

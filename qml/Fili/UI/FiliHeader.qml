@@ -32,7 +32,9 @@ Rectangle {
     // Where the baselines are, in the header (tests); `capHeight` is the height of the tallest letters (capitals and ascenders)
     readonly property real titleBaseline: block.y + titleText.y + titleText.baselineOffset
     readonly property real subtitleBaseline: block.y + subtitleText.y + subtitleText.baselineOffset
-    readonly property real capHeight: Math.ceil(titleMetrics.tightBoundingRect("Hl").height)
+    // The glyph box of "Hl", read again when the font arrives (a function call alone binds to nothing). In a running
+    // application it can come back as 1 px (seen in Facteur): then 0.8 of the font size, the measure of Jost
+    readonly property real capHeight: { const t = (titleMetrics.font, Math.ceil(titleMetrics.tightBoundingRect("Hl").height)); return t >= titleText.font.pixelSize * 0.5 ? t : Math.ceil(titleText.font.pixelSize * 0.8); }
     Item {
         id: block
         anchors { left: leadingRow.right; leftMargin: leadingRow.visibleChildren.length > 0 ? FiliTheme.space3 : 0; right: toolsRow.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
@@ -95,6 +97,6 @@ Rectangle {
     Rectangle {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: FiliTheme.borderWidth
-        color: FiliTheme.border
+        color: FiliTheme.divider
     }
 }

@@ -83,6 +83,8 @@ Item {
         FiliTabBar { id: iconTabs; width: 400; model: ["A", { label: "B", icon: "check", iconColor: "#ff0000" }, { label: "C", icon: "refresh", spin: true }, { label: "D", dots: ["#ff0000", "#00ff00"] }] }
         FiliIconButton { id: lineIcon; name: "search"; filled: true }
         FiliViewSwitch { id: vs; mode: "list" }
+        FiliIcon { id: plainIcon; name: "trash"; size: 20; color: "white" }
+        FiliViewSwitch { id: vsc; compact: true; mode: "side"; modes: [{ key: "auto", icon: "layout-auto", tip: "Automatic" }, { key: "side", icon: "layout-right", tip: "Right" }, { key: "bottom", icon: "layout-below", tip: "Below" }] }
         FiliViewSwitch { id: vs3; visible: false; mode: "side"; modes: [{ key: "auto", icon: "layout-auto", tip: "Automatic" }, { key: "side", icon: "layout-right", tip: "Right" }, { key: "bottom", icon: "layout-below", tip: "Below" }] }
         FiliButton { id: btn; label: "Go" }
         FiliHeader {
@@ -251,6 +253,7 @@ Item {
         function test_the_empty_state_says_what_to_do() {
             compare(empty.Accessible.name, "Select a message to read it");
             verify(empty.implicitHeight > 40, "the mark is over the sentence");
+            tryVerify(() => empty.mark.status === Image.Ready, 2000, "the brand file loads (an inline SVG, no resource to find)");
             empty.markWidth = 0;
             tryVerify(() => empty.implicitHeight < 40, 1000, "no mark in a small pane");
             empty.markWidth = 150;
@@ -544,6 +547,13 @@ Item {
             hdrSearch.clear();
             compare(hdrSearch.text, "");
         }
+        // The bug that was seen: in the software renderer a Shape ignores the clip of a scrolling view, so an icon is an image
+        function test_an_icon_is_an_image_clipped_like_the_rest() {
+            const img = plainIcon.children[0];
+            verify(img instanceof Image, "an Image, not a Shape");
+            tryVerify(() => img.status === Image.Ready, 2000, "the SVG of the path loads");
+            compare(img.sourceSize.width, Math.ceil(20 * (Screen.devicePixelRatio || 1)));
+        }
         function test_icon_button_draws_a_line_icon_or_a_glyph() {
             verify(lineIcon.name === "search");
             verify(lineIcon.filled);
@@ -561,6 +571,30 @@ Item {
             compare(got.join(","), "bottom,auto", "Left from the current mode goes one segment back");
             vs3.pick("side");
             compare(got.length, 2, "the mode already shown does nothing");
+        }
+        // A narrow header: one segment (the current mode), the others in a list it opens
+        function test_a_compact_view_switch_lists_the_modes() {
+            compare(vsc.implicitWidth, vsc.segmentWidth + 12 + 2 * FiliTheme.space1 + 2);
+            const shown = [];
+            for (let i = 0; i < vsc.children.length; i++)
+                if (vsc.children[i].modelData !== undefined && vsc.children[i].visible)
+                    shown.push(vsc.children[i].modelData.key);
+            compare(shown.join(","), "side", "only the current mode is shown");
+            const got = [];
+            vsc.chose.connect(m => got.push(m));
+            const seg = vsc.children.find(c => c.modelData !== undefined && c.visible);
+            const c = seg.mapToItem(root, seg.width / 2, seg.height / 2);
+            mouseClick(root, c.x, c.y);
+            verify(vsc.opened, "a click opens the list");
+            compare(got.length, 0, "opening the list chooses nothing");
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Return);
+            verify(!vsc.opened);
+            compare(got.join(","), "bottom");
+            vsc.open();
+            keyClick(Qt.Key_Escape);
+            verify(!vsc.opened, "Esc closes the list");
+            compare(got.length, 1);
         }
         function test_view_switch() {
             // The segments are the capsule's children: list on the left, grid on the right

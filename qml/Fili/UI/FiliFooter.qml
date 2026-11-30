@@ -15,7 +15,7 @@ Rectangle {
     Rectangle {
         anchors { left: parent.left; right: parent.right; top: parent.top }
         height: FiliTheme.borderWidth
-        color: FiliTheme.border
+        color: FiliTheme.divider
     }
     Text {
         anchors { left: parent.left; leftMargin: FiliTheme.margin; right: f.error ? parent.right : middle.left; rightMargin: FiliTheme.margin; verticalCenter: parent.verticalCenter }
