@@ -258,6 +258,18 @@ Item {
             tryVerify(() => empty.implicitHeight < 40, 1000, "no mark in a small pane");
             empty.markWidth = 150;
         }
+        function test_the_empty_state_sentence_wraps_only_when_it_must() {
+            const label = findChild(empty, "label");
+            verify(label !== null);
+            // Wide enough for the sentence in any font (the CI container has no Jost)
+            empty.width = 1000;
+            tryCompare(label, "lineCount", 1, 1000, "a short sentence in a wide view stays on one line");
+            empty.width = 90;
+            tryVerify(() => label.lineCount > 1, 1000, "a narrow view wraps it");
+            empty.width = 1000;
+            tryCompare(label, "lineCount", 1, 1000, "it unwraps when the view grows again");
+            empty.width = 300;
+        }
         function test_a_tab_can_opt_out_of_closing() {
             compare(manyTabs.closableOf("One"), true);
             compare(manyTabs.closableOf({ label: "Fixed", closable: false }), false);

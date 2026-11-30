@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- `FiliEmptyState`: the sentence takes its measured width, so it stays on one line when the view has room (it could settle
+  on one word per line in an application window).
+
 ## 0.9.0
 
 The "night ink" look of Facteur, for every window: quieter headers, a sidebar of icons under small-capital headings.

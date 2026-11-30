@@ -34,10 +34,14 @@ Item {
             smooth: true
             source: "data:image/svg+xml;base64," + (FiliTheme.light ? e.markLight : e.markDark)
         }
+        TextMetrics { id: natural; text: e.text; font: label.font }
         Text {
             id: label
+            objectName: "label"
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(implicitWidth, e.width > 0 ? e.width - 2 * FiliTheme.space4 : implicitWidth)
+            // The natural width of the sentence from a measure, not from implicitWidth: a wrapping Text's implicitWidth
+            // follows its width, and the pair settled on one word per line
+            width: Math.ceil(Math.min(natural.advanceWidth + 1, e.width > 0 ? e.width - 2 * FiliTheme.space4 : natural.advanceWidth + 1))
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
             text: e.text
