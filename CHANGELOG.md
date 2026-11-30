@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- `FiliEmptyState`: the sentence takes its measured width, so it stays on one line when the view has room (it could settle
+  on one word per line in an application window).
+
 ## 0.9.0
 
 The "night ink" look of Facteur, for every window: quieter headers, a sidebar of icons under small-capital headings.
@@ -28,8 +33,6 @@ The "night ink" look of Facteur, for every window: quieter headers, a sidebar of
   on `selection`, without the accent line.
 - `FiliIcon`: drawn as an SVG image of its path instead of a Shape. In the software renderer of the session a Shape ignores
   the clip of a scrolling view (icons of a scrolled message stayed over the list).
-- `FiliEmptyState`: the sentence takes its measured width, so it stays on one line when the view has room (it could settle
-  on one word per line in an application window).
 - `FiliHeader`: the cap height falls back to 0.8 of the font size when the glyph box comes back empty in an application
   (the title and its second line sat high in the header).
 
