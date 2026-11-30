@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- `FiliShareSheet` (new): the Share sheet of the applications, over `fili-share`: Facteur (a new message with the files
+  attached), Conversations (a conversation), Bluetooth, LocalSend; the peers of the chosen destination in a list (click or
+  Enter sends), a main button for a destination without peers. Backend members in `docs/host-contract.md`.
+- `FiliIcon`: `share` (a box with an arrow going up).
+
 ## 0.9.1
 
 - `FiliEmptyState`: the sentence takes its measured width, so it stays on one line when the view has room (it could settle
