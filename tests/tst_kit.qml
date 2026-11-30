@@ -444,6 +444,13 @@ Item {
         // The tabs are the Repeater's items in the strip (the first child of the bar)
         function tabItem(i) { return tabs.children[0].children[i]; }
         function tabCenter(i) { const t = tabItem(i); return t.mapToItem(root, t.width / 2, t.height / 2); }
+        // Tabs take the whole band (no pill): from its top down to its line, square
+        function test_a_tab_fills_the_band() {
+            const t = tabItem(0);
+            compare(t.height, tabs.height - FiliTheme.borderWidth);
+            compare(t.mapToItem(tabs, 0, 0).y, 0);
+            compare(t.radius, 0);
+        }
         function test_tabs_click() {
             const c = tabCenter(1);
             mouseClick(root, c.x, c.y);

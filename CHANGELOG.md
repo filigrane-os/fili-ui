@@ -24,6 +24,8 @@ The "night ink" look of Facteur, for every window: quieter headers, a sidebar of
   no longer turns the keyboard focus ring on.
 - `FiliTheme`: the selection is a lighter tone of the theme (a wash of the text colour) instead of the accent; `divider`, the
   lines that split the window (header, sidebar, footer, tab row, list rows) at half the weight of a control border.
+- `FiliTabBar`: tabs take the whole height of the band (no pill), square, with a 1 px `divider` between them; the current tab
+  on `selection`, without the accent line.
 - `FiliIcon`: drawn as an SVG image of its path instead of a Shape. In the software renderer of the session a Shape ignores
   the clip of a scrolling view (icons of a scrolled message stayed over the list).
 - `FiliHeader`: the cap height falls back to 0.8 of the font size when the glyph box comes back empty in an application
