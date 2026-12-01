@@ -11,6 +11,7 @@ Status: 0.4.0. See `docs/inventory.md` for what the applications copied by hand 
 | Buttons | `FiliButton`, `FiliIconButton`, `FiliViewSwitch` (list / icons) |
 | Choices | `FiliSwitch`, `FiliCheckBox`, `FiliRadioButton`, `FiliSelect` |
 | Values and fields | `FiliSlider`, `FiliTextField`, `FiliProgressBar` |
+| Text | `FiliBlockSelect` (Ctrl + drag: block selection of a read-only text) |
 | Dialogs, menus, cards | `FiliDialog`, `FiliShareSheet` (Share: Facteur, Conversations, Bluetooth, LocalSend), `FiliMenu` (context menu with submenus), `FiliAboutCard`, `FiliShortcutsCard` |
 | Window actions, assistant, logs | `FiliWindowPanel`, `FiliLiaButton`, `FiliDebugPanel` |
 | Shell cards | `FiliTooltip` (`FiliTooltipCard`), `FiliPanel` (`FiliPanelSection`, `FiliPanelButton`), `FiliSettings` |
