@@ -7,6 +7,7 @@
   plain drag stays the text's own selection, a Ctrl+click without a drag still opens a link. The highlight is drawn under
   the glyphs; Ctrl+C copies, Esc or a plain click clears; with `flick`, the view scrolls along at its edges. The
   window's Copy asks it first (`block.active`, `block.copy()`).
+- `FiliBlockSelect.takeFocus` (default true): false where another field keeps the focus (a chat).
 - `FiliDebugPanel`: block selection in the log.
 - `scripts/run-tests.sh` runs every `tests/tst_*.qml`.
 

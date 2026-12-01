@@ -17,6 +17,9 @@ Item {
     // The Flickable that holds it, if any: it scrolls along when the pointer is held near its top or bottom edge
     property Flickable flick: null
     property color color: FiliTheme.selectionText
+    // Takes the keyboard focus when a block is selected (Ctrl+C and Esc then work); false where another field keeps it
+    // (the message field of a chat): the window's own Copy then asks `text`, or `selected(text)` is used
+    property bool takeFocus: true
     // The selected text, one line per line of the rectangle (empty: no block selection)
     readonly property string text: lines.join("\n")
     readonly property bool active: lines.length > 0
@@ -142,7 +145,8 @@ Item {
                 block.from = press;
                 if (block.target.deselect)
                     block.target.deselect();
-                block.forceActiveFocus();
+                if (block.takeFocus)
+                    block.forceActiveFocus();
             }
             block.to = Qt.point(m.x, m.y);
             block.selectRect(block.from.x, block.from.y, block.to.x, block.to.y);
