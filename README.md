@@ -35,7 +35,28 @@ The backend must be set before anything reads `FiliTheme`: a `Component.onComple
 first tokens are 0 and a `ListView` does not move again when its `leftMargin` changes after creation (the sidebar and
 list of Casier shifted by a few pixels). Declare the assignment as the first property of the root item.
 
-- `make check`: lint, demo theme in sync with `demo/theme.toml`, the headless behaviour tests (`scripts/run-tests.sh`).
+## Theme reader (`fili_ui::theme`)
+
+Every application reads its theme through the same Rust module, instead of a copy of its own:
+
+```rust
+// themeJson() of the backend: the merged {dark, light, accents, terminal, niri, meta} the kit's FiliTheme.qml reads
+QString::from(&fili_ui::theme::theme_json(Some("fili-music")))
+// The files to watch to follow the theme live (global file, application file, theme in use)
+fili_ui::theme::watch_paths(Some("fili-music"))
+// [window] header|footer, flags included; a plain setting of fili-music.toml
+fili_ui::theme::window_part("fili-music", "header", &args); fili_ui::theme::setting("fili-music", "debug", "incidents")
+```
+
+Layers, the strongest first: `~/.config/filigrane/<app>.toml` > `~/.config/filigrane/theme.toml` > the named theme in use
+(`[theme] base`, found in `~/.config/filigrane/themes/`, then `$XDG_DATA_HOME/filigrane/themes/` and the system data
+folders) > `themes/filigrane.toml`, embedded, which holds every default. A named theme changes the look only (colours,
+fonts, type sizes, radii, borders, terminal palette, niri borders, wallpaper), never the layout. The format is in
+`docs/themes.md` of the distribution. `fili_ui::theme::check` validates a theme (format and WCAG AA contrast).
+
+The module is plain Rust: `fili-ui = { ..., default-features = false }` builds it without Qt (the `fili-theme` tool).
+
+- `make check`: lint, the theme reader's tests, demo theme in sync with `themes/filigrane.toml`, the headless behaviour tests (`scripts/run-tests.sh`).
 - `make demo` (`make demo TAB=5 OPEN=panel` opens a given tab and a card: panel, settings or tooltip): the kit as a whole window (`demo/Demo.qml`): header, sidebar, tabs, footer, every control, the tokens, the type scale, the icons, the dialogs and menus.
 
 No component uses a shader effect (`MultiEffect`, `ShaderEffect`…): the Filigrane session renders Qt Quick in software, where they draw

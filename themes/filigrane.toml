@@ -1,17 +1,19 @@
-# fili-file default theme (embedded in the binary at build time).
+# Filigrane: the reference theme, and the defaults of every Filigrane application (embedded by fili_ui::theme).
 #
-# To customize every Filigrane app at once, put lines in ~/.config/filigrane/theme.toml (same sections).
-# To customize fili-file only, copy only the lines you want to change into
-#   ~/.config/filigrane/fili-file.toml
-# under the same section. Your file overrides these defaults key by key; anything you
-# leave out keeps its value from here. Read once per window opening.
-#
+# A named theme (docs/themes.md) has the same sections; every key is optional and falls back to this file.
 # Lookup order for a key (first one found wins), each layer trying its mode section before its [theme]:
-#   fili-file.toml  >  theme.toml (global)  >  these defaults
-# So a key set in [theme] applies to both modes, and a mode section overrides it for that mode only.
+#   ~/.config/filigrane/<app>.toml  >  ~/.config/filigrane/theme.toml  >  the theme in use ([theme] base)  >  this file
+# A named theme changes how things look, never the layout: the layout keys below (row_height ... tab_height), the
+# spacing scale and the icon font are taken from this file or from the user's own files only.
 #
-# Colors: "#rgb", "#rrggbb" or "#aarrggbb". Sizes and spacings: integers (pixels).
-# An invalid value is ignored (the default is kept).
+# Colors: "#rgb", "#rrggbb" or "#aarrggbb". Sizes: integers (pixels). An invalid value is ignored.
+
+[meta]
+name = "Filigrane"
+description = "Night and paper, sand and slate accents"
+author = "Filigrane"
+modes = ["dark", "light"]
+accent = "default"
 
 # Settings shared by both modes. Any key from the mode sections below may also be put here (and any key
 # from here may be put in a mode section).
@@ -96,3 +98,24 @@ sauge = ["#a3bfa8", "#bcd3c0", "#4a7354", "#385a42"]
 sable = ["#d2bf92", "#e0d1ab", "#80662b", "#654f1f"]
 cendre = ["#c98f93", "#d9a8ab", "#9a4f55", "#7d3c42"]
 brume = ["#dbe7f4", "#f3f1ec", "#4f5e70", "#1c222b"]
+
+# Terminal colours (foot and Aéroport): the 16 ANSI colours (regular 0-7, then bright 0-7), selection
+[terminal.dark]
+palette = ["#2d3744", "#c98f93", "#a3bfa8", "#d2bf92", "#9dbbd6", "#b3a8c9", "#95c0c6", "#a9b8c8", "#5f7894", "#d9a5a9", "#b8d0bc", "#e0d0a8", "#b9d0e4", "#c6bdd8", "#add2d7", "#dbe7f4"]
+foreground = "#dbe7f4"
+background = "#1c222b"
+selection_foreground = "#dbe7f4"
+selection_background = "#3c4858"
+
+[terminal.light]
+palette = ["#1c222b", "#9a4f55", "#4a7354", "#80662b", "#3f5a78", "#6b5b8a", "#3d6f75", "#8a94a0", "#5f7894", "#b0636a", "#5c8766", "#94793a", "#5f7894", "#7f70a0", "#4f858b", "#3c4858"]
+foreground = "#1c222b"
+background = "#f3f1ec"
+selection_foreground = "#1c222b"
+selection_background = "#cdc8bd"
+
+# Window borders drawn by niri (pixels); their colours come from the tokens (accent, border, danger)
+[niri]
+gaps = 16
+focus_ring_width = 1
+border_width = 4
