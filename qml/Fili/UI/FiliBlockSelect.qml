@@ -111,7 +111,7 @@ Item {
             height: Math.abs(block.to.y - block.from.y)
             color: "transparent"
             border.width: 1
-            border.color: FiliTheme.textTertiary
+            border.color: FiliTheme.textSecondary
         }
     }
 
