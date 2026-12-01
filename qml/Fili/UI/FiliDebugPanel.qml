@@ -208,6 +208,8 @@ Rectangle {
             selectedTextColor: FiliTheme.text
         }
     }
+    // Ctrl + drag: a block of the log (the messages without their times)
+    FiliBlockSelect { target: edit; flick: flick }
     FiliScrollBar {
         flick: flick
         anchors { top: flick.top; bottom: flick.bottom; right: flick.right }

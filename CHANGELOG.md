@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0
+
+- `FiliBlockSelect` (new): block selection of a read-only text, the rule of every fili-* application: Ctrl + drag selects
+  only the text inside the rectangle, line by line (a column of a table, the messages of a log without their times). A
+  plain drag stays the text's own selection, a Ctrl+click without a drag still opens a link. The highlight is drawn under
+  the glyphs; Ctrl+C copies, Esc or a plain click clears; with `flick`, the view scrolls along at its edges. The
+  window's Copy asks it first (`block.active`, `block.copy()`).
+- `FiliBlockSelect.takeFocus` (default true): false where another field keeps the focus (a chat).
+- `FiliDebugPanel`: block selection in the log.
+- `scripts/run-tests.sh` runs every `tests/tst_*.qml`.
+
 ## 0.10.0
 
 - `FiliShareSheet` (new): the Share sheet of the applications, over `fili-share`: Facteur (a new message with the files

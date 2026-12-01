@@ -12,5 +12,6 @@ for f in "$ROOT"/qml/Fili/UI/*.qml; do
   fi
 done
 OUT="$(mktemp)"; trap 'rm -f "$OUT"' EXIT
-cd "$ROOT/tests" && QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen "$RUNNER" -import "$ROOT/qml" -input tst_kit.qml 2>&1 | grep -vE "Unable to assign" | tee "$OUT"
-grep -q "^Totals: .* 0 failed" "$OUT"
+cd "$ROOT/tests" && QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen "$RUNNER" -import "$ROOT/qml" -input "$ROOT/tests" 2>&1 | grep -vE "Unable to assign" | tee "$OUT"
+# Every file of tests/ (tst_*.qml) runs; one failure anywhere fails
+grep -q "^Totals: " "$OUT" && ! grep -qE "^Totals: .* [1-9][0-9]* failed" "$OUT"

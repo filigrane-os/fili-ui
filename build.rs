@@ -37,6 +37,7 @@ fn main() {
         "FiliWindowButton",
         "FiliLiaButton",
         "FiliDebugPanel",
+        "FiliBlockSelect",
         "FiliMenu",
         "FiliIcon",
         "FiliSpinner",
