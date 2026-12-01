@@ -41,6 +41,7 @@ fn main() {
         "FiliIcon",
         "FiliSpinner",
         "FiliDialog",
+        "FiliShareSheet",
         "FiliAboutCard",
         "FiliShortcutsCard",
         "FiliAvatar",

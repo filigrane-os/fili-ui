@@ -11,6 +11,7 @@ them works with a bare backend.
 | `FiliWindowPanel` | `windowControl()` (true under niri), `windowState()` (comma separated names), `windowAction(name)` |
 | `FiliLiaButton` | `askLia()` |
 | `FiliDebugPanel` | `logs(since)` → `{seq, entries: [[level, text], …]}`, `logFile()`, `clearLogs()`, `openPath(path)`, `copyText(text)`, `reportProblem(text)`, `uiState(key)`, `setUiState(key, value)` |
+| `FiliShareSheet` | `shareProtocols()` → signal `shareProtocolsReady(json)` (output of `fili-share protocols --apps`), `sharePeers(proto, tag)` → signal `sharePeersReady(proto, tag, json)` (`fili-share peers PROTO`), `shareSend(proto, id, name, paths)` (`fili-share send-files PROTO ID NAME FILE…`, detached; `paths` joined by `\n`) |
 | `FiliAboutCard` (`show()`) | `aboutRows()` → JSON `[[label, value], …]` (or set `rows` yourself) |
 
 These are the functions every fili-* application already exposes the same way (`agents/skills/filigrane-ui/references/app-window.md`).

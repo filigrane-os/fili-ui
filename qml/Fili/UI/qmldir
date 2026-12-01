@@ -35,6 +35,7 @@ FiliDebugPanel 1.0 FiliDebugPanel.qml
 FiliMenu 1.0 FiliMenu.qml
 FiliSpinner 1.0 FiliSpinner.qml
 FiliDialog 1.0 FiliDialog.qml
+FiliShareSheet 1.0 FiliShareSheet.qml
 FiliAboutCard 1.0 FiliAboutCard.qml
 FiliShortcutsCard 1.0 FiliShortcutsCard.qml
 FiliAvatar 1.0 FiliAvatar.qml

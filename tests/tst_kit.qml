@@ -17,6 +17,23 @@ Item {
         property string accent: "default"
         property int settingsRev: 0
         property bool keyNav: false
+        // fili-share, answered at once (FiliShareSheet)
+        property var shared: []
+        signal shareProtocolsReady(string json)
+        signal sharePeersReady(string proto, string tag, string json)
+        function shareProtocols() {
+            shareProtocolsReady(JSON.stringify([
+                { id: "mail", label: "Facteur", available: true, why: "", direct: true },
+                { id: "im", label: "Conversations", available: true, why: "", direct: false },
+                { id: "airdrop", label: "AirDrop", available: false, why: "no radio", direct: false },
+                { id: "bluetooth", label: "Bluetooth", available: false, why: "no adapter", direct: false }]));
+        }
+        function sharePeers(proto, tag) {
+            sharePeersReady(proto, tag, JSON.stringify(proto === "im" ? [{ id: "21", name: "Anna" }, { id: "22", name: "Paul" }] : []));
+        }
+        function shareSend(proto, id, name, paths) {
+            shared = shared.concat([[proto, id, name, paths]]);
+        }
         function themeJson() {
             const x = new XMLHttpRequest();
             x.open("GET", Qt.resolvedUrl("../demo/theme.json"), false);
@@ -107,6 +124,7 @@ Item {
         title: "Rename"
         FiliTextField { id: dlgField; width: parent.width; text: "x" }
     }
+    FiliShareSheet { id: shareSheet }
     FiliAboutCard { id: aboutCard; appName: "App"; rows: [["Version", "1"]] }
     FiliShortcutsCard { id: shortcutsCard; groups: [{ title: "G", rows: [["Ctrl+X", "Cut"], ["Space", "A long description that does not fit on one line of the card and must wrap instead of being cut short with an ellipsis at its end, whatever the width"]] }] }
     FiliMenu { id: menu }
@@ -667,6 +685,32 @@ Item {
             compare(dlg.visible, false);
             compare(dlgRejected.count, 2, "a click on the scrim rejects");
         }
+        function test_share_sheet_sends_to_a_peer_or_opens_the_application() {
+            shareSheet.open(["/home/ana/report.pdf"]);
+            compare(shareSheet.title, "Share “report.pdf”");
+            compare(shareSheet.protocols.map(p => p.id).join(","), "mail,im,bluetooth", "unavailable AirDrop is left out");
+            compare(shareSheet.proto, "mail", "the first available destination is chosen");
+            compare(shareSheet.showConfirm, true, "Facteur has no peers: a main button");
+            keyClick(Qt.Key_Return);
+            compare(shareSheet.visible, false);
+            compare(JSON.stringify(backend.shared[0]), JSON.stringify(["mail", "-", "Facteur", "/home/ana/report.pdf"]));
+            shareSheet.open(["/a.pdf", "/b.png"]);
+            compare(shareSheet.title, "Share 2 files");
+            shareSheet.choose("im");
+            compare(shareSheet.showConfirm, false, "no main button until a peer is chosen");
+            compare(shareSheet.peers.length, 2);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Return);
+            compare(JSON.stringify(backend.shared[1]), JSON.stringify(["im", "22", "Paul", "/a.pdf\n/b.png"]));
+            shareSheet.open(["/a.pdf"]);
+            shareSheet.choose("bluetooth");
+            compare(shareSheet.peers.length, 0, "an unavailable destination lists nothing");
+            compare(shareSheet.showConfirm, false);
+            keyClick(Qt.Key_Escape);
+            compare(shareSheet.visible, false);
+            compare(backend.shared.length, 2);
+        }
         function test_information_cards_close_with_the_keys_they_name() {
             aboutCard.show();
             compare(aboutCard.visible, true);
@@ -709,6 +753,18 @@ Item {
             keyClick(Qt.Key_Escape);
             compare(menu.visible, false);
             compare(menuSpy.count, 1, "Esc chooses nothing");
+        }
+        // Hovering from an entry with a submenu to one without: current changes before subOpen, the submenu must not
+        // read the missing children (TypeError in the incident of Casier)
+        function test_menu_hover_from_submenu_to_plain_entry() {
+            failOnWarning(/TypeError/);
+            menu.openAt(20, 20, [{ id: "m", label: "More", children: [{ id: "x", label: "X" }] }, { id: "p", label: "Plain" }]);
+            menu.current = 0;
+            menu.subOpen = true;
+            menu.current = 1;
+            menu.subOpen = false;
+            compare(menu.visible, true);
+            keyClick(Qt.Key_Escape);
         }
         // Drawn by Shapes: it must show under the software renderer of the Filigrane session too
         function test_icon_is_drawn() {
