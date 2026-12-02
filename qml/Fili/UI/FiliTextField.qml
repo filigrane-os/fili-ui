@@ -49,7 +49,7 @@ Rectangle {
     }
 
     implicitWidth: search ? 220 : 180
-    implicitHeight: search ? 30 : 26
+    implicitHeight: search ? 30 : 34
     radius: search ? 8 : FiliTheme.radiusControl
     color: accented ? FiliTheme.alpha(ink, 0.12) : search && active ? FiliTheme.alpha(FiliTheme.accentColor, 0.14) : FiliTheme.surface
     opacity: enabledState ? 1 : 0.4

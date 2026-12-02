@@ -10,6 +10,7 @@
 - `FiliSidebarState` (new): the choice (`side_folded` in the state file, `uiState` / `setUiState` of the backend) and the width
   rule (folds below `autoBelow`, 900 px, until the user chooses). `FiliSidebarToggle` (new): the header button, hint `Ctrl+B`.
 - `FiliDialog` is modal for real: its scrim takes every mouse button, the wheel and the hover (a right click or a wheel turn no longer reached the list behind), and the items it covers are disabled while it is open (no click, key, Tab or shortcut of their own).
+- `FiliTextField`: a text field is 34 px high (was 26), the height that reads well in a form; the search field stays 30.
 - Tokens `side_folded_width`, `side_folded_row_height`, `side_group_gap` (defaults used when a theme file lacks them).
 
 ## 0.13.0
