@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.0
+
+- `FiliTranscript` (new): the "Text" view of a conversation, a chat or a thread: the entries (a day line, or who / time /
+  text) as ONE selectable text, so a selection runs over as many messages as one wants (drag, Shift+click, Ctrl+A, Ctrl+C),
+  Ctrl + drag takes a block (`FiliBlockSelect`). Only the last `limit` entries are laid out, "Load earlier messages" shows
+  more then asks the window (`loadEarlier`); a selection is kept while messages come in.
+- `FiliPicker` (new): the set of picked items of a list (check on a bubble, Shift+click range). `FiliPickBar` (new): "3
+  selected", Copy, Cancel.
+
 ## 0.12.0
 
 - `FiliBlockSelect` (new): block selection of a read-only text, the rule of every fili-* application: Ctrl + drag selects
