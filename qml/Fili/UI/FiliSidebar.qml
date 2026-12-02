@@ -3,7 +3,8 @@
 // FiliScrollBar). An action tied to the sidebar goes in `actions`, just above the footer.
 // `folded` (set by the application, usually from a FiliSidebarState): the sidebar is a rail of `sideFoldedWidth`; its rows
 // and sections draw their folded form (icon or dot, count under it), the sections their gap and line. A child that cannot
-// fold (a mini month, page thumbnails) sets `visible: !sidebar.folded`.
+// fold (a mini month, page thumbnails) sets `visible: !sidebar.folded`; the items of `actions` stay and choose their own
+// folded form (icon rows).
 import QtQuick
 
 Rectangle {
@@ -43,7 +44,6 @@ Rectangle {
     Column {
         id: bottomRow
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: FiliTheme.space2 }
-        visible: !sb.folded
         leftPadding: FiliTheme.space2 + 2
         rightPadding: FiliTheme.space2 + 2
     }

@@ -1,11 +1,12 @@
 // Row of a sidebar: `sideRowHeight + 4` high, a line icon (`iconName`, FiliIcon), a glyph (Fili Icons font) or `iconSource` at
-// `margin`, label in `size`; the selected row is on the `selection` wash (rounded, inset), hover `hoverFill`; icons are
-// `textSecondary`, `text` on the selected row; `count` (unread, items) on the right in `mono` `sizeSmall` + `textSecondary`;
+// `margin`, label in `size`; the selected row is on the `selection` wash (rounded, inset), hover `hoverFill`; icons take the
+// accent of the interface (`accentColor`); `count` (unread, items) on the right in `mono` `sizeSmall` + `textSecondary`;
 // `dotColor` draws a colour dot instead of an icon (a label's colour). Reachable with Tab, Return/Enter/Space = click;
 // In a folded sidebar (FiliSidebar.folded) the row is `sideFoldedRowHeight` high and full width: the icon (18 px) or the dot, the
 // count under it (`1,2k` above 9,999), nothing else; the chosen row is a vertical tab (the `selection` wash over the whole width,
 // a 1 px accent line on its whole height on the left); the label shows in the tooltip (the window's `showTip`) and is read by
 // the accessibility tree; a row without icon, glyph, image or dot shows the first letter of its label in a disc.
+// `railDot` (folded only): a dot under the icon, for a state.
 // `cursor` shows the focus ring for a sidebar that moves its keyboard cursor itself (Facteur).
 import QtQuick
 import QtQuick.Window
@@ -19,6 +20,8 @@ Item {
     property color dotColor: "transparent"
     property bool cursor: false
     property string count
+    // Folded only: a small dot under the icon (an account's state), where the count would be
+    property color railDot: "transparent"
     property bool selected: false
     // The enclosing FiliSidebar, and whether it is folded to a rail
     readonly property Item sidebar: { let p = parent; while (p && !p.isFiliSidebar) p = p.parent; return p; }
@@ -62,7 +65,7 @@ Item {
             anchors.centerIn: parent
             name: r.iconName
             size: 16
-            color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+            color: FiliTheme.accentColor
         }
         Rectangle {
             visible: r.iconName === "" && r.glyph === "" && r.dotColor.a > 0
@@ -78,7 +81,7 @@ Item {
             text: r.glyph
             font.family: FiliTheme.icons
             font.pixelSize: 16
-            color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+            color: FiliTheme.accentColor
         }
         Image {
             visible: r.iconName === "" && r.glyph === "" && r.iconSource != ""
@@ -125,13 +128,13 @@ Item {
             id: railMark
             width: 18
             height: 18
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: r.railCount !== "" ? 8 : 16 }
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: r.railCount !== "" || r.railDot.a > 0 ? 8 : 16 }
             FiliIcon {
                 visible: r.iconName !== ""
                 anchors.centerIn: parent
                 name: r.iconName
                 size: 18
-                color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+                color: FiliTheme.accentColor
             }
             Text {
                 visible: r.iconName === "" && r.glyph !== ""
@@ -139,7 +142,7 @@ Item {
                 text: r.glyph
                 font.family: FiliTheme.icons
                 font.pixelSize: 18
-                color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+                color: FiliTheme.accentColor
             }
             Image {
                 visible: r.iconName === "" && r.glyph === "" && r.iconSource != ""
@@ -170,6 +173,14 @@ Item {
                     color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
                 }
             }
+        }
+        Rectangle {
+            visible: r.railDot.a > 0 && r.railCount === ""
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 10 }
+            width: 8
+            height: 8
+            radius: 4
+            color: r.railDot
         }
         Text {
             visible: r.railCount !== ""

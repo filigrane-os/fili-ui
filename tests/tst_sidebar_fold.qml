@@ -38,6 +38,7 @@ Item {
             FiliSidebarRow { id: iconRow; label: "Inbox"; iconName: "inbox"; count: "3"; selected: true }
             FiliSidebarRow { id: dotRow; label: "Work"; dotColor: "red"; count: "12345" }
             FiliSidebarRow { id: bare; label: "Zebra" }
+            FiliSidebarRow { id: dotted; label: "Acct"; iconName: "chat"; railDot: "green" }
         }
         FiliSidebarSection {
             id: second
@@ -73,6 +74,8 @@ Item {
             compare(dotRow.railCount, "12.3k");
             compare(iconRow.railCount, "3");
             compare(bare.hasMark, false);
+            compare(dotted.height, 50);
+            compare(dotted.railDot.a, 1);
             st.choice = "";
         }
         function test_choice_wins_over_width() {

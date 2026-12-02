@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15.0
+
+- `FiliSidebarRow`: the icons (line icon, glyph; full and folded form) take the accent of the interface (`accentColor`), whatever the
+  row's state.
+- `FiliSidebarRow.railDot` (new): a small dot under the icon in the folded form, where the count would be (an account's state).
+- `FiliSidebar`: the items of `actions` also show while the sidebar is folded; each picks its folded form (icon rows).
+
 ## 0.14.0
 
 - The folded sidebar, for every application: `FiliSidebar.folded` turns the sidebar into a rail of `side_folded_width` (60 px)
