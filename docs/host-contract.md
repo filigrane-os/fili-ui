@@ -10,6 +10,7 @@ them works with a bare backend.
 | Everything with a text of its own (`FiliDialog`, `FiliDebugPanel`, `FiliWindowPanel`…) | `tr(text)`: the application's translation (the text itself when absent) |
 | `FiliWindowPanel` | `windowControl()` (true under niri), `windowState()` (comma separated names), `windowAction(name)` |
 | `FiliLiaButton` | `askLia()` |
+| `FiliSidebarState` | `uiState(key)`, `setUiState(key, value)` (key `side_folded`: "1" folded, "0" unfolded, absent: the width decides) |
 | `FiliDebugPanel` | `logs(since)` → `{seq, entries: [[level, text], …]}`, `logFile()`, `clearLogs()`, `openPath(path)`, `copyText(text)`, `reportProblem(text)`, `uiState(key)`, `setUiState(key, value)` |
 | `FiliShareSheet` | `shareProtocols()` → signal `shareProtocolsReady(json)` (output of `fili-share protocols --apps`), `sharePeers(proto, tag)` → signal `sharePeersReady(proto, tag, json)` (`fili-share peers PROTO`), `shareSend(proto, id, name, paths)` (`fili-share send-files PROTO ID NAME FILE…`, detached; `paths` joined by `\n`) |
 | `FiliAboutCard` (`show()`) | `aboutRows()` → JSON `[[label, value], …]` (or set `rows` yourself) |

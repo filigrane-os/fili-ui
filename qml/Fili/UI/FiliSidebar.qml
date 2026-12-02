@@ -1,16 +1,22 @@
 // Sidebar of a window: width `sidebarWidth`, recessed `backgroundDeep`, a 1 px `border` line on its right, top padding
 // `space3`. Children (FiliSidebarSection, FiliSidebarRow) are stacked and scroll with the kit's pair (KineticScroll +
 // FiliScrollBar). An action tied to the sidebar goes in `actions`, just above the footer.
+// `folded` (set by the application, usually from a FiliSidebarState): the sidebar is a rail of `sideFoldedWidth`; its rows
+// and sections draw their folded form (icon or dot, count under it), the sections their gap and line. A child that cannot
+// fold (a mini month, page thumbnails) sets `visible: !sidebar.folded`.
 import QtQuick
 
 Rectangle {
     id: sb
+    // A row or a section finds its sidebar by this
+    readonly property bool isFiliSidebar: true
+    property bool folded: false
     default property alias content: col.data
     property alias actions: bottomRow.data
     // The scrolling list, for content that draws only what is in view (the page thumbnails of Épreuve)
     readonly property alias flick: fl
 
-    implicitWidth: FiliTheme.sidebarWidth
+    implicitWidth: folded ? FiliTheme.sideFoldedWidth : FiliTheme.sidebarWidth
     color: FiliTheme.backgroundDeep
 
     Rectangle {
@@ -37,6 +43,7 @@ Rectangle {
     Column {
         id: bottomRow
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: FiliTheme.space2 }
+        visible: !sb.folded
         leftPadding: FiliTheme.space2 + 2
         rightPadding: FiliTheme.space2 + 2
     }

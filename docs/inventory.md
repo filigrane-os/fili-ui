@@ -28,6 +28,14 @@ Switch, check box, radio, slider, text field, select, progress bar, header, nav 
 Casier's own header, sidebar and tabs are still written in its `Main.qml` / `Sidebar.qml`: the next step is to move each application onto
 these components, one by one, comparing the window before and after (`docs/adoption.md`, step 5).
 
+## Added in 0.14.0
+
+The folded sidebar (plan: `docs/plan-sidebar-fold.md` of the filigrane repository). `FiliSidebar.folded` turns the sidebar into a
+60 px rail: `FiliSidebarRow` draws icon (or dot, or an initial) and count, `FiliSidebarSection` a gap and a line. `FiliSidebarState`
+keeps the choice (`side_folded`, `uiState` / `setUiState`) and the 900 px rule, `FiliSidebarToggle` is the header button (hint
+`Ctrl+B`; the shortcut itself, outside text fields, and the `toggle-sidebar` action are the application's). Nothing new in the
+backend. A child that cannot fold: `visible: !sidebar.folded`.
+
 ## Not in the kit yet
 
 - `Icon.qml` (line icons, in mail/im/term), needed to complete `FiliIconButton`.

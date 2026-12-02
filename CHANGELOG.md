@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0
+
+- The folded sidebar, for every application: `FiliSidebar.folded` turns the sidebar into a rail of `side_folded_width` (60 px)
+  where each `FiliSidebarRow` shows its icon (or dot, or the first letter of its label) with its count under it (`1.2k` above
+  9,999), the chosen row looks like a vertical tab (selection wash, 1 px accent line on its whole height), the label shows
+  in the window's tooltip; a `FiliSidebarSection` becomes a gap and a 1 px line (none for the first) and its rows always show.
+  A child that cannot fold sets `visible: !sidebar.folded`.
+- `FiliSidebarState` (new): the choice (`side_folded` in the state file, `uiState` / `setUiState` of the backend) and the width
+  rule (folds below `autoBelow`, 900 px, until the user chooses). `FiliSidebarToggle` (new): the header button, hint `Ctrl+B`.
+- Tokens `side_folded_width`, `side_folded_row_height`, `side_group_gap` (defaults used when a theme file lacks them).
+
 ## 0.13.0
 
 - `FiliTranscript` (new): the "Text" view of a conversation, a chat or a thread: the entries (a day line, or who / time /

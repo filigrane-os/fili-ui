@@ -2,8 +2,13 @@
 // `margin`, label in `size`; the selected row is on the `selection` wash (rounded, inset), hover `hoverFill`; icons are
 // `textSecondary`, `text` on the selected row; `count` (unread, items) on the right in `mono` `sizeSmall` + `textSecondary`;
 // `dotColor` draws a colour dot instead of an icon (a label's colour). Reachable with Tab, Return/Enter/Space = click;
+// In a folded sidebar (FiliSidebar.folded) the row is `sideFoldedRowHeight` high and full width: the icon (18 px) or the dot, the
+// count under it (`1,2k` above 9,999), nothing else; the chosen row is a vertical tab (the `selection` wash over the whole width,
+// a 1 px accent line on its whole height on the left); the label shows in the tooltip (the window's `showTip`) and is read by
+// the accessibility tree; a row without icon, glyph, image or dot shows the first letter of its label in a disc.
 // `cursor` shows the focus ring for a sidebar that moves its keyboard cursor itself (Facteur).
 import QtQuick
+import QtQuick.Window
 
 Item {
     id: r
@@ -15,11 +20,20 @@ Item {
     property bool cursor: false
     property string count
     property bool selected: false
+    // The enclosing FiliSidebar, and whether it is folded to a rail
+    readonly property Item sidebar: { let p = parent; while (p && !p.isFiliSidebar) p = p.parent; return p; }
+    readonly property bool rail: sidebar ? sidebar.folded : false
+    readonly property bool hasMark: iconName !== "" || glyph !== "" || iconSource != "" || dotColor.a > 0
+    readonly property string railCount: {
+        const n = Number(count.replace(/[\s,.]/g, ""));
+        if (count === "" || isNaN(n) || n <= 9999) return count;
+        return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+    }
     signal clicked()
     signal contextRequested(real x, real y)
 
     width: parent ? parent.width : 0
-    height: FiliTheme.sideRowHeight + 4
+    height: rail ? FiliTheme.sideFoldedRowHeight : FiliTheme.sideRowHeight + 4
     activeFocusOnTab: true
     Accessible.role: Accessible.ListItem
     Accessible.name: label
@@ -30,6 +44,7 @@ Item {
 
     Rectangle {
         id: bg
+        visible: !r.rail
         anchors { fill: parent; topMargin: 1; bottomMargin: 1; leftMargin: FiliTheme.space2 + 2; rightMargin: FiliTheme.space2 + 2 }
         radius: FiliTheme.radiusControl
         color: r.selected ? (area.containsMouse ? FiliTheme.selectionHover : FiliTheme.selection) : area.containsMouse ? FiliTheme.hoverFill : "transparent"
@@ -37,6 +52,7 @@ Item {
     }
     Item {
         id: icon
+        visible: !r.rail
         x: FiliTheme.margin
         anchors.verticalCenter: parent.verticalCenter
         width: 16
@@ -72,6 +88,7 @@ Item {
         }
     }
     Text {
+        visible: !r.rail
         anchors { left: icon.right; leftMargin: FiliTheme.space2 + 2; right: countText.visible ? countText.left : parent.right; rightMargin: FiliTheme.space2 + 2; verticalCenter: parent.verticalCenter }
         text: r.label
         elide: Text.ElideRight
@@ -81,18 +98,98 @@ Item {
     }
     Text {
         id: countText
-        visible: r.count !== ""
+        visible: !r.rail && r.count !== ""
         anchors { right: parent.right; rightMargin: FiliTheme.space2 + 2 + FiliTheme.space2; verticalCenter: parent.verticalCenter }
         text: r.count
         font.family: FiliTheme.mono
         font.pixelSize: FiliTheme.sizeSmall
         color: FiliTheme.textSecondary
     }
+    // Folded form: a vertical tab of the rail
+    Item {
+        visible: r.rail
+        anchors.fill: parent
+        Rectangle {
+            anchors.fill: parent
+            color: r.selected ? (area.containsMouse ? FiliTheme.selectionHover : FiliTheme.selection) : area.containsMouse ? FiliTheme.hoverFill : "transparent"
+        }
+        // One pixel on the whole height of the tab, like the mark of the focused window in the taskbar
+        Rectangle {
+            visible: r.selected
+            width: 1
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+            color: FiliTheme.accentColor
+        }
+        FocusRing { gap: 0; shown: r.activeFocus || r.cursor }
+        Item {
+            id: railMark
+            width: 18
+            height: 18
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: r.railCount !== "" ? 8 : 16 }
+            FiliIcon {
+                visible: r.iconName !== ""
+                anchors.centerIn: parent
+                name: r.iconName
+                size: 18
+                color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+            }
+            Text {
+                visible: r.iconName === "" && r.glyph !== ""
+                anchors.centerIn: parent
+                text: r.glyph
+                font.family: FiliTheme.icons
+                font.pixelSize: 18
+                color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+            }
+            Image {
+                visible: r.iconName === "" && r.glyph === "" && r.iconSource != ""
+                anchors.fill: parent
+                sourceSize: Qt.size(36, 36)
+                source: r.iconSource
+            }
+            Rectangle {
+                visible: r.iconName === "" && r.glyph === "" && r.iconSource == "" && r.dotColor.a > 0
+                anchors.centerIn: parent
+                width: 12
+                height: 12
+                radius: 6
+                color: r.dotColor
+            }
+            // No mark at all: the first letter of the label in a disc, so that the row never disappears
+            Rectangle {
+                visible: !r.hasMark
+                anchors.fill: parent
+                radius: 9
+                color: FiliTheme.surfaceActive
+                Text {
+                    anchors.centerIn: parent
+                    text: r.label.charAt(0).toUpperCase()
+                    font.family: FiliTheme.font
+                    font.pixelSize: FiliTheme.sizeSmall
+                    font.weight: FiliTheme.weightAccent
+                    color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+                }
+            }
+        }
+        Text {
+            visible: r.railCount !== ""
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 6 }
+            width: Math.min(implicitWidth, parent.width - 2 * FiliTheme.space1)
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            text: r.railCount
+            font.family: FiliTheme.mono
+            font.pixelSize: FiliTheme.sizeSmall
+            color: FiliTheme.textSecondary
+        }
+    }
     MouseArea {
         id: area
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        onEntered: if (r.rail) { const w = r.Window.window; if (w && w.showTip) w.showTip(r, r.label); }
+        onExited: if (r.rail) { const w = r.Window.window; if (w && w.hideTip) w.hideTip(r); }
         onClicked: e => {
             if (e.button === Qt.RightButton) {
                 const p = area.mapToItem(null, e.x, e.y);

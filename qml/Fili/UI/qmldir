@@ -20,6 +20,8 @@ FiliFooter 1.0 FiliFooter.qml
 FiliSidebar 1.0 FiliSidebar.qml
 FiliSidebarSection 1.0 FiliSidebarSection.qml
 FiliSidebarRow 1.0 FiliSidebarRow.qml
+FiliSidebarState 1.0 FiliSidebarState.qml
+FiliSidebarToggle 1.0 FiliSidebarToggle.qml
 FiliLayerRow 1.0 FiliLayerRow.qml
 FiliToolStrip 1.0 FiliToolStrip.qml
 FiliOptionsBar 1.0 FiliOptionsBar.qml

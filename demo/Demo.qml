@@ -69,6 +69,8 @@ Window {
         else if (cli.includes("tooltip")) tooltip.show(bar, { title: "Sound", rows: [["Output", "Built-in speakers"], ["Volume", "42 %", { value: 0.42, mark: 0.5 }]], hint: "Click: panel · Right click: menu" });
     }
     property string place: "Documents"
+    FiliSidebarState { id: sideState; windowWidth: win.width }
+    Shortcut { sequence: "Ctrl+B"; onActivated: sideState.toggle() }
     property string view: "list"
 
     FiliHeader {
@@ -78,7 +80,7 @@ Window {
         subtitle: win.tabs[win.tab]
         closeButton: true
         onCloseRequested: Qt.quit()
-        leading: [FiliNavCapsule { canBack: win.tab > 0; canForward: win.tab < win.tabs.length - 1; onBack: win.tab--; onForward: win.tab++ }]
+        leading: [FiliSidebarToggle { side: sideState }, FiliNavCapsule { canBack: win.tab > 0; canForward: win.tab < win.tabs.length - 1; onBack: win.tab--; onForward: win.tab++ }]
         FiliIconButton { glyph: ""; tip: "Previous tab"; hint: "Ctrl+Shift+Tab"; onClicked: if (win.tab > 0) win.tab-- }
         FiliIconButton { glyph: ""; tip: "Next tab"; hint: "Ctrl+Tab"; onClicked: if (win.tab < win.tabs.length - 1) win.tab++ }
         FiliIconButton { glyph: ""; tip: "Disabled"; enabledState: false }
@@ -89,12 +91,13 @@ Window {
     }
     FiliSidebar {
         id: sidebar
+        folded: sideState.folded
         anchors { left: parent.left; top: header.bottom; bottom: debug.top }
         FiliSidebarSection {
             title: "Favorites"
             Repeater {
                 model: ["Applications", "Documents", "Downloads", "Pictures"]
-                FiliSidebarRow { required property string modelData; label: modelData; selected: win.place === modelData; count: modelData === "Downloads" ? "12" : ""; onClicked: win.place = modelData }
+                FiliSidebarRow { required property string modelData; label: modelData; iconName: modelData === "Documents" ? "file-text" : modelData === "Downloads" ? "download" : "folder"; selected: win.place === modelData; count: modelData === "Downloads" ? "12" : ""; onClicked: win.place = modelData }
             }
         }
         FiliSidebarSection {
@@ -112,6 +115,7 @@ Window {
         }
         FiliSidebarSection {
             title: "Layers"
+            visible: !sidebar.folded
             Repeater {
                 model: [{ name: "Curves", detail: "80 %" }, { name: "Title", detail: "" }, { name: "Background", detail: "" }]
                 FiliLayerRow {
