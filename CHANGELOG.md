@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0
+
+- `FiliSeekBar` (new): the position bar of something that plays (click or drag to seek, grows under the pointer, moving segments
+  while loading), from Baladeur's own.
+- `FiliChoiceRow` (new): a selectable row of a short list in a dialog.
+
 ## 0.16.0
 
 - `FiliSidebarRow` carries what Casier's hand-written sidebar did, so that no application keeps its own copy: `indent` (a share

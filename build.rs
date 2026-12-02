@@ -35,6 +35,8 @@ fn main() {
         "FiliSidebarRow",
         "FiliSidebarState",
         "FiliSidebarToggle",
+        "FiliSeekBar",
+        "FiliChoiceRow",
         "FiliLayerRow",
         "FiliToolStrip",
         "FiliOptionsBar",
