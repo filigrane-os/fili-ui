@@ -39,6 +39,7 @@ Item {
             FiliSidebarRow { id: dotRow; label: "Work"; dotColor: "red"; count: "12345" }
             FiliSidebarRow { id: bare; label: "Zebra" }
             FiliSidebarRow { id: dotted; label: "Acct"; iconName: "chat"; railDot: "green" }
+            FiliSidebarRow { id: extras; label: "Share"; iconName: "folder"; indent: 14; badge: true; dim: true; dropEnabled: true; reorderable: true; trailing: [Rectangle { id: ejectMark; width: 10; height: 10 }] }
         }
         FiliSidebarSection {
             id: second
@@ -76,6 +77,18 @@ Item {
             compare(bare.hasMark, false);
             compare(dotted.height, 50);
             compare(dotted.railDot.a, 1);
+            st.choice = "";
+        }
+        function test_row_extras() {
+            compare(extras.indent, 14);
+            compare(extras.dropHover, false);
+            compare(extras.insertMark, 0);
+            extras.insertMark = -1;
+            compare(extras.insertMark, -1);
+            extras.insertMark = 0;
+            verify(ejectMark.visible, "the trailing item shows in the full form");
+            st.choice = "1";
+            compare(ejectMark.visible, false, "and is hidden on the rail");
             st.choice = "";
         }
         function test_choice_wins_over_width() {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0
+
+- `FiliSidebarRow` carries what Casier's hand-written sidebar did, so that no application keeps its own copy: `indent` (a share
+  under its server), `badge` (a dot on the icon: a full trash), `dim` (an unmounted device), `trailing` (a button at the right end:
+  eject; hidden on a rail), `dropEnabled` + `dropped(drop)` + `dropHover` (files dropped on the row), and the reorder of a row
+  inside its section (`reorderable`, `reorderStarted()`, `reorderMoved(yInContent, yInSidebar)`, `reorderFinished()`,
+  `reorderCanceled()`, `dragging`, `insertMark`).
+- `FiliIcon`: `eject`.
+
 ## 0.15.0
 
 - `FiliSidebarRow`: the icons (line icon, glyph; full and folded form) take the accent of the interface (`accentColor`), whatever the

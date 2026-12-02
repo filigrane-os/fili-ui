@@ -32,12 +32,36 @@ Item {
         if (count === "" || isNaN(n) || n <= 9999) return count;
         return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
     }
+    // A share under its server: the icon and the label move right by `indent` px
+    property int indent: 0
+    // A small dot on the corner of the icon (a full trash)
+    property bool badge: false
+    // The label is dimmed (a device that is not mounted)
+    property bool dim: false
+    // A button or two at the right end of the row (eject); hidden on a rail
+    property alias trailing: trailingRow.data
+    // Files can be dropped on the row: `dropped(drop)` (DragEvent; the row accepts it), `dropHover` while one is over it
+    property bool dropEnabled: false
+    readonly property bool dropHover: dropArea.containsDrag
+    // The row can be picked up and moved inside its section: after a few pixels of vertical movement `reorderStarted()`,
+    // then `reorderMoved(yInContent, yInSidebar)` (positions of the pointer in the scrolling content / in the sidebar),
+    // `reorderFinished()` on release, `reorderCanceled()`. `dragging` dims the row, `insertMark` (-1 a line on its top edge,
+    // 1 on its bottom edge, 0 none) shows where the picked row would land.
+    property bool reorderable: false
+    property bool dragging: false
+    property int insertMark: 0
     signal clicked()
     signal contextRequested(real x, real y)
+    signal dropped(var drop)
+    signal reorderStarted()
+    signal reorderMoved(real yInContent, real yInSidebar)
+    signal reorderFinished()
+    signal reorderCanceled()
 
     width: parent ? parent.width : 0
     height: rail ? FiliTheme.sideFoldedRowHeight : FiliTheme.sideRowHeight + 4
     activeFocusOnTab: true
+    opacity: dragging ? 0.35 : 1
     Accessible.role: Accessible.ListItem
     Accessible.name: label
     Accessible.selected: selected
@@ -50,13 +74,15 @@ Item {
         visible: !r.rail
         anchors { fill: parent; topMargin: 1; bottomMargin: 1; leftMargin: FiliTheme.space2 + 2; rightMargin: FiliTheme.space2 + 2 }
         radius: FiliTheme.radiusControl
-        color: r.selected ? (area.containsMouse ? FiliTheme.selectionHover : FiliTheme.selection) : area.containsMouse ? FiliTheme.hoverFill : "transparent"
+        color: r.selected ? (area.containsMouse ? FiliTheme.selectionHover : FiliTheme.selection) : area.containsMouse || r.dropHover ? FiliTheme.hoverFill : "transparent"
+        border.width: r.dropHover ? 1 : 0
+        border.color: FiliTheme.accentColor
         FocusRing { gap: 0; shown: r.activeFocus || r.cursor }
     }
     Item {
         id: icon
         visible: !r.rail
-        x: FiliTheme.margin
+        x: FiliTheme.margin + r.indent
         anchors.verticalCenter: parent.verticalCenter
         width: 16
         height: 16
@@ -92,7 +118,8 @@ Item {
     }
     Text {
         visible: !r.rail
-        anchors { left: icon.right; leftMargin: FiliTheme.space2 + 2; right: countText.visible ? countText.left : parent.right; rightMargin: FiliTheme.space2 + 2; verticalCenter: parent.verticalCenter }
+        anchors { left: icon.right; leftMargin: FiliTheme.space2 + 2; right: countText.visible ? countText.left : trailingRow.width > 0 ? trailingRow.left : parent.right; rightMargin: FiliTheme.space2 + 2; verticalCenter: parent.verticalCenter }
+        opacity: r.dim ? 0.6 : 1
         text: r.label
         elide: Text.ElideRight
         font.family: FiliTheme.font
@@ -102,7 +129,7 @@ Item {
     Text {
         id: countText
         visible: !r.rail && r.count !== ""
-        anchors { right: parent.right; rightMargin: FiliTheme.space2 + 2 + FiliTheme.space2; verticalCenter: parent.verticalCenter }
+        anchors { right: trailingRow.width > 0 ? trailingRow.left : parent.right; rightMargin: trailingRow.width > 0 ? FiliTheme.space1 : FiliTheme.space2 + 2 + FiliTheme.space2; verticalCenter: parent.verticalCenter }
         text: r.count
         font.family: FiliTheme.mono
         font.pixelSize: FiliTheme.sizeSmall
@@ -160,6 +187,17 @@ Item {
             }
             // No mark at all: the first letter of the label in a disc, so that the row never disappears
             Rectangle {
+                visible: r.badge
+                x: parent.width - 6
+                y: -1
+                width: 7
+                height: 7
+                radius: 3.5
+                color: FiliTheme.accentBright
+                border.width: FiliTheme.borderWidth
+                border.color: FiliTheme.backgroundDeep
+            }
+            Rectangle {
                 visible: !r.hasMark
                 anchors.fill: parent
                 radius: 9
@@ -194,14 +232,88 @@ Item {
             color: FiliTheme.textSecondary
         }
     }
+    // The badge on the corner of the icon (full form)
+    Rectangle {
+        visible: r.badge && !r.rail
+        x: icon.x + icon.width - 6
+        y: icon.y - 1
+        width: 7
+        height: 7
+        radius: 3.5
+        color: FiliTheme.accentBright
+        border.width: FiliTheme.borderWidth
+        border.color: r.selected ? Qt.tint(FiliTheme.backgroundDeep, FiliTheme.selection) : FiliTheme.backgroundDeep
+    }
+    Row {
+        id: trailingRow
+        visible: !r.rail
+        z: 2
+        anchors { right: parent.right; rightMargin: FiliTheme.space2 + 2 + FiliTheme.space1; verticalCenter: parent.verticalCenter }
+        spacing: FiliTheme.space1
+    }
+    DropArea {
+        id: dropArea
+        anchors.fill: parent
+        enabled: r.dropEnabled
+        onDropped: d => { r.dropped(d); d.acceptProposedAction(); }
+    }
+    // Where the picked row would land: a line on the edge it would be inserted against
+    Rectangle {
+        visible: r.insertMark !== 0
+        z: 3
+        height: 2
+        radius: 1
+        color: FiliTheme.accentColor
+        anchors { left: parent.left; right: parent.right; top: r.insertMark < 0 ? parent.top : undefined; bottom: r.insertMark > 0 ? parent.bottom : undefined }
+    }
     MouseArea {
         id: area
         anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        property bool reordering: false
+        property bool wasDragged: false
+        property real pressY: 0
+        preventStealing: reordering
+        cursorShape: reordering ? Qt.ClosedHandCursor : Qt.ArrowCursor
+        onPressed: e => {
+            reordering = false;
+            wasDragged = false;
+            pressY = area.mapToItem(null, e.x, e.y).y;
+        }
+        onPositionChanged: e => {
+            if (!pressed || !r.reorderable)
+                return;
+            if (!reordering && Math.abs(area.mapToItem(null, e.x, e.y).y - pressY) > 6) {
+                reordering = true;
+                r.reorderStarted();
+            }
+            if (reordering) {
+                const host = r.sidebar;
+                r.reorderMoved(area.mapToItem(host ? host.flick.contentItem : null, e.x, e.y).y, area.mapToItem(host, e.x, e.y).y);
+            }
+        }
+        onReleased: {
+            if (reordering) {
+                wasDragged = true;
+                reordering = false;
+                r.reorderFinished();
+            }
+        }
+        onCanceled: {
+            if (reordering) {
+                reordering = false;
+                r.reorderCanceled();
+            }
+        }
         onEntered: if (r.rail) { const w = r.Window.window; if (w && w.showTip) w.showTip(r, r.label); }
         onExited: if (r.rail) { const w = r.Window.window; if (w && w.hideTip) w.hideTip(r); }
         onClicked: e => {
+            // The release that ends a drag is not a click
+            if (wasDragged) {
+                wasDragged = false;
+                return;
+            }
             if (e.button === Qt.RightButton) {
                 const p = area.mapToItem(null, e.x, e.y);
                 r.contextRequested(p.x, p.y);
