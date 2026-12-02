@@ -26,6 +26,13 @@ Item {
     // The enclosing FiliSidebar, and whether it is folded to a rail
     readonly property Item sidebar: { let p = parent; while (p && !p.isFiliSidebar) p = p.parent; return p; }
     readonly property bool rail: sidebar ? sidebar.folded : false
+    readonly property bool named: rail && sidebar.railLabels
+    // Something unread here: on the rail (where the count is not written) a dot of the accent on the corner of the icon
+    property bool unread: false
+    // A shorter name for the named rail, when `label` is long ("SMS" for "Google Messages"); empty: `label`
+    property string railLabel
+    // On a named rail: one word per line, two at most; only a word wider than the rail is cut with …
+    readonly property var railWords: (railLabel !== "" ? railLabel : label).split(/\s+/).filter(w => w !== "").slice(0, 2)
     readonly property bool hasMark: iconName !== "" || glyph !== "" || iconSource != "" || dotColor.a > 0
     readonly property string railCount: {
         const n = Number(count.replace(/[\s,.]/g, ""));
@@ -59,7 +66,7 @@ Item {
     signal reorderCanceled()
 
     width: parent ? parent.width : 0
-    height: rail ? FiliTheme.sideFoldedRowHeight : FiliTheme.sideRowHeight + 4
+    height: rail ? FiliTheme.sideFoldedRowHeight + (named && railWords.length > 1 ? 12 : 0) : FiliTheme.sideRowHeight + 4
     activeFocusOnTab: true
     opacity: dragging ? 0.35 : 1
     Accessible.role: Accessible.ListItem
@@ -155,7 +162,7 @@ Item {
             id: railMark
             width: 18
             height: 18
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: r.railCount !== "" || r.railDot.a > 0 ? 8 : 16 }
+            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: r.named ? 8 : r.railCount !== "" || r.railDot.a > 0 ? 8 : 16 }
             FiliIcon {
                 visible: r.iconName !== ""
                 anchors.centerIn: parent
@@ -213,15 +220,45 @@ Item {
             }
         }
         Rectangle {
-            visible: r.railDot.a > 0 && r.railCount === ""
-            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 10 }
+            visible: r.railDot.a > 0 && (r.named || r.railCount === "")
+            x: r.named ? railMark.x + railMark.width - 3 : (parent.width - width) / 2
+            y: r.named ? railMark.y + railMark.height - 5 : parent.height - height - 10
             width: 8
             height: 8
             radius: 4
             color: r.railDot
         }
+        Rectangle {
+            visible: r.unread
+            x: railMark.x + railMark.width - 3
+            y: railMark.y - 3
+            width: 8
+            height: 8
+            radius: 4
+            color: FiliTheme.accentColor
+        }
+        // The name under the icon
+        Column {
+            visible: r.named
+            anchors { left: parent.left; right: parent.right; leftMargin: 3; rightMargin: 3; bottom: parent.bottom; bottomMargin: 5 }
+            Repeater {
+                model: r.named ? r.railWords : []
+                Text {
+                    required property string modelData
+                    width: parent.width
+                    height: 12
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: modelData
+                    font.family: FiliTheme.font
+                    font.pixelSize: FiliTheme.sizeLabel
+                    color: r.selected ? FiliTheme.text : FiliTheme.textSecondary
+                }
+            }
+        }
         Text {
-            visible: r.railCount !== ""
+            visible: !r.named && r.railCount !== ""
             anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 6 }
             width: Math.min(implicitWidth, parent.width - 2 * FiliTheme.space1)
             horizontalAlignment: Text.AlignHCenter
@@ -306,7 +343,7 @@ Item {
                 r.reorderCanceled();
             }
         }
-        onEntered: if (r.rail) { const w = r.Window.window; if (w && w.showTip) w.showTip(r, r.label); }
+        onEntered: if (r.rail) { const w = r.Window.window; if (w && w.showTip) w.showTip(r, r.named && r.count !== "" ? r.label + "  " + r.count : r.label); }
         onExited: if (r.rail) { const w = r.Window.window; if (w && w.hideTip) w.hideTip(r); }
         onClicked: e => {
             // The release that ends a drag is not a click

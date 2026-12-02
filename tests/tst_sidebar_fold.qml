@@ -64,7 +64,7 @@ Item {
         function test_rail() {
             st.choice = "1";
             compare(sb.folded, true);
-            compare(sb.width, 60);
+            compare(sb.width, 72);
             compare(iconRow.height, 50);
             compare(iconRow.width, sb.width - FiliTheme.borderWidth);
             compare(thumbs.visible, false);
@@ -77,6 +77,8 @@ Item {
             compare(bare.hasMark, false);
             compare(dotted.height, 50);
             compare(dotted.railDot.a, 1);
+            compare(dotted.unread, false);
+            compare(dotted.railWords, ["Acct"]);
             st.choice = "";
         }
         function test_row_extras() {

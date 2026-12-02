@@ -8,6 +8,9 @@
   inside its section (`reorderable`, `reorderStarted()`, `reorderMoved(yInContent, yInSidebar)`, `reorderFinished()`,
   `reorderCanceled()`, `dragging`, `insertMark`).
 - `FiliIcon`: `eject`.
+- `FiliSidebarRow.unread`: on the rail, a dot of the accent on the corner of the icon.
+- The folded rail is 72 px wide (was 60) and names its rows under their icons (`FiliSidebar.railLabels`, on by default): one
+  word per line, two at most, `FiliSidebarRow.railLabel` for a shorter name. The counts leave the rail for the tooltips.
 
 ## 0.15.0
 

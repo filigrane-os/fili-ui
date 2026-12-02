@@ -76,7 +76,7 @@ QtObject {
     readonly property int statusHeight: m.status_height
     readonly property int sidebarWidth: m.sidebar_width
     // The folded sidebar (a rail of icons and counts); a theme file without these keys gets the defaults
-    readonly property int sideFoldedWidth: m.side_folded_width ?? 60
+    readonly property int sideFoldedWidth: m.side_folded_width ?? 72
     readonly property int sideFoldedRowHeight: m.side_folded_row_height ?? 50
     // The gap that stands for the title of a section while the sidebar is folded
     readonly property int sideGroupGap: m.side_group_gap ?? 24

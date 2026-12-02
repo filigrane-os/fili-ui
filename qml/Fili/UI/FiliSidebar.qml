@@ -12,6 +12,8 @@ Rectangle {
     // A row or a section finds its sidebar by this
     readonly property bool isFiliSidebar: true
     property bool folded: false
+    // Folded: the name of each row under its icon (one word per line); the counts are in the tips
+    property bool railLabels: true
     default property alias content: col.data
     property alias actions: bottomRow.data
     // The scrolling list, for content that draws only what is in view (the page thumbnails of Épreuve)
