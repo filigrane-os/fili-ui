@@ -2,16 +2,21 @@
 name = "fili-ui"
 version = "0.14.0"
 edition = "2024"
-description = "Shared Qt Quick controls and tokens for the Filigrane applications (QML module Fili.UI)"
+description = "Shared Qt Quick controls, tokens and theme reader for the Filigrane applications (QML module Fili.UI)"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/filigrane-os/fili-ui"
 # cxx-qt-build propagates the QML module to the crates that depend on this one through the `links` key
 links = "fili-ui"
 
+[features]
+# The QML module Fili.UI; without it the crate is the theme reader alone (no Qt needed to build it)
+default = ["qml"]
+qml = ["dep:cxx", "dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx-qt-build"]
+
 [dependencies]
-cxx = "1.0.205"
-cxx-qt = "0.10.0"
-cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
+cxx = { version = "1.0.205", optional = true }
+cxx-qt = { version = "0.10.0", optional = true }
+cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"], optional = true }
 
 [build-dependencies]
-cxx-qt-build = "0.10.0"
+cxx-qt-build = { version = "0.10.0", optional = true }

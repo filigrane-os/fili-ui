@@ -31,6 +31,20 @@
 - `FiliDebugPanel`: block selection in the log.
 - `scripts/run-tests.sh` runs every `tests/tst_*.qml`.
 
+## 0.11.0
+
+- `fili_ui::theme` (new): the theme reader of every application, in one place (it was copied in each one). Same files
+  and the same JSON as before, plus the **named themes**: `[theme] base = "<id>"` of `~/.config/filigrane/theme.toml`
+  puts a theme between the user's files and the defaults; the user's tweaks stay on top. A named theme changes the look
+  only (its layout keys are ignored), may draw one mode only (`[meta] modes`), names its default accent (`[meta]
+  accent`), its terminal palette (`[terminal.<mode>]`), its niri border widths (`[niri]`) and its wallpaper
+  (`[wallpaper]`). `theme_json`, `resolve`, `watch_paths`, `list`, `check` (format and WCAG AA contrast),
+  `window_part`, `setting`. The JSON gains `terminal`, `niri` and `meta` (id, name, found).
+- `themes/filigrane.toml` (new): the reference theme, the single copy of the defaults (it replaces `demo/theme.toml`
+  and each application's `theme.toml`).
+- Feature `qml` (default): without it (`default-features = false`) the crate is the theme reader alone and builds
+  without Qt.
+
 ## 0.10.0
 
 - `FiliShareSheet` (new): the Share sheet of the applications, over `fili-share`: Facteur (a new message with the files

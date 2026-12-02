@@ -1,6 +1,6 @@
 pragma Singleton
 // Tokens of the fili-shell (dotfiles/config/quickshell/FiliTheme.qml), without Quickshell: same names; default values
-// identical to theme.toml. Everything comes from FiliHost.backend (the application's own theme reader).
+// identical to themes/filigrane.toml. Everything comes from FiliHost.backend (the application calls fili_ui::theme::theme_json).
 import QtQuick
 
 QtObject {
@@ -8,7 +8,7 @@ QtObject {
     readonly property bool light: host ? host.light : false
     readonly property string accent: host ? host.accent : "default"
 
-    // Merged theme: defaults of theme.toml overridden by ~/.config/filigrane/<app>.toml (sections [theme],
+    // Merged theme (fili_ui::theme): themes/filigrane.toml < the theme in use < theme.toml < ~/.config/filigrane/<app>.toml (sections [theme],
     // [theme.dark], [theme.light], [theme.accents]); the keys are in English, the token names are the shell's
     // Re-read when the settings files change (host.settingsRev): a font or colour edited by hand, or chosen in Settings, shows at once
     readonly property var theme: { if (!host) return ({ dark: ({}), light: ({}), accents: ({ default: ["#fff", "#fff", "#000", "#000"] }) }); const rev = host.settingsRev; return JSON.parse(host.themeJson()); }
