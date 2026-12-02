@@ -17,6 +17,8 @@ Rectangle {
     property bool enabledState: true
     property bool error: false
     property bool search: false
+    // `bare`: no frame and no fill, only the text and its placeholder (a filter in a bar of its own); the caret says the focus
+    property bool bare: false
     property bool active: false
     property bool accented: false
     property color ink: FiliTheme.text
@@ -51,9 +53,9 @@ Rectangle {
     implicitWidth: search ? 220 : 180
     implicitHeight: search ? 30 : 34
     radius: search ? 8 : FiliTheme.radiusControl
-    color: accented ? FiliTheme.alpha(ink, 0.12) : search && active ? FiliTheme.alpha(FiliTheme.accentColor, 0.14) : FiliTheme.surface
+    color: bare ? "transparent" : accented ? FiliTheme.alpha(ink, 0.12) : search && active ? FiliTheme.alpha(FiliTheme.accentColor, 0.14) : FiliTheme.surface
     opacity: enabledState ? 1 : 0.4
-    border.width: !search || input.activeFocus || active || error ? FiliTheme.borderWidth : 0
+    border.width: bare ? (error ? FiliTheme.borderWidth : 0) : !search || input.activeFocus || active || error ? FiliTheme.borderWidth : 0
     border.color: error ? FiliTheme.danger : accented ? (input.activeFocus ? ink : FiliTheme.alpha(ink, 0.3)) : input.activeFocus || (search && active) ? FiliTheme.accentColor : FiliTheme.border
     Accessible.role: Accessible.EditableText
     Accessible.name: placeholder

@@ -4,6 +4,7 @@
 
 - `FiliSeekBar` (new): the position bar of something that plays (click or drag to seek, grows under the pointer, moving segments
   while loading), from Baladeur's own.
+- `FiliTextField.bare`: no frame and no fill, only the text and its placeholder (a filter in a bar of its own).
 - `FiliChoiceRow` (new): a selectable row of a short list in a dialog.
 
 ## 0.16.0
