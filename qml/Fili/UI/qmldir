@@ -48,3 +48,6 @@ FiliPanel 1.0 FiliPanel.qml
 FiliSettings 1.0 FiliSettings.qml
 FiliEmptyState 1.0 FiliEmptyState.qml
 FiliBlockSelect 1.0 FiliBlockSelect.qml
+FiliPicker 1.0 FiliPicker.qml
+FiliPickBar 1.0 FiliPickBar.qml
+FiliTranscript 1.0 FiliTranscript.qml
