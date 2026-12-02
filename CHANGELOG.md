@@ -5,6 +5,7 @@
 - `FiliSidebarRow`: the icons (line icon, glyph; full and folded form) take the accent of the interface (`accentColor`), whatever the
   row's state.
 - `FiliSidebarRow.railDot` (new): a small dot under the icon in the folded form, where the count would be (an account's state).
+- `FiliIcon`: `whatsapp` and `gmessages` (one-colour marks of the two platforms, so that they take the accent like the other icons).
 - `FiliSidebar`: the items of `actions` also show while the sidebar is folded; each picks its folded form (icon rows).
 
 ## 0.14.0
