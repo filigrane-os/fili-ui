@@ -5,6 +5,8 @@
 // (`closeButton`, on by default; it rejects) so the way out is always visible. Extra actions (Join Teams…) go in `actions`:
 // they sit left of Cancel (`showConfirm: false` hides the main action, Enter then just closes), with `space4` more than the
 // usual gap between the content and the buttons.
+// Modal for real: the scrim takes every button, the wheel and the hover, and the items the dialog covers (its siblings in the
+// window) are disabled while it is open, so nothing behind it answers to a click, a key, Tab or a shortcut of its own.
 // Use: FiliDialog { title: "…"; onAccepted: … ; <content> } then open(). Parent it to the window's content item.
 import QtQuick
 
@@ -29,6 +31,29 @@ Rectangle {
     z: 250
     color: FiliTheme.alpha(FiliTheme.backgroundDeep, 0.7)
     focus: visible
+    // A dialog opened over another one does not disable it
+    readonly property bool isFiliDialog: true
+    property var _disabled: []
+
+    onVisibleChanged: {
+        if (visible) {
+            const off = [];
+            const sib = parent ? parent.children : [];
+            for (let i = 0; i < sib.length; ++i) {
+                const c = sib[i];
+                if (c !== dlg && !c.isFiliDialog && c.enabled) {
+                    c.enabled = false;
+                    off.push(c);
+                }
+            }
+            _disabled = off;
+        } else {
+            for (const c of _disabled)
+                if (c)
+                    c.enabled = true;
+            _disabled = [];
+        }
+    }
 
     function open() {
         visible = true;
@@ -54,7 +79,10 @@ Rectangle {
     Keys.onEnterPressed: accept()
     MouseArea {
         anchors.fill: parent
-        onClicked: dlg.reject()
+        acceptedButtons: Qt.AllButtons
+        hoverEnabled: true
+        onClicked: m => { if (m.button === Qt.LeftButton) dlg.reject(); }
+        onWheel: w => w.accepted = true
     }
 
     Rectangle {
@@ -67,7 +95,7 @@ Rectangle {
         border.width: FiliTheme.borderWidth
         border.color: FiliTheme.border
         // A click on the card is not a click on the scrim
-        MouseArea { anchors.fill: parent }
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: w => w.accepted = true }
         Column {
             id: col
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: FiliTheme.space5 }
