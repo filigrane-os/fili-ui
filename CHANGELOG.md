@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0
+
+- `FiliMenu`: an entry may carry an `iconName`, drawn before its label in the accent colour.
+
 ## 0.17.0
 
 - `FiliSeekBar` (new): the position bar of something that plays (click or drag to seek, grows under the pointer, moving segments

@@ -1,8 +1,8 @@
 // Context menu (right click or Menu key): list with radius 6, rows of 24, hover surfaceHover, disabled entry in
 // muted, separators, shortcut on the right. An entry can carry a submenu (children) that opens on the right.
 // Arrows up/down and Enter, right opens the submenu, left closes it, Esc or a click elsewhere closes.
-// items: [{ id, label, hint, enabled, separator, checked, danger, children: [{ id, label }] }]; if one entry carries "checked",
-// every row gets a gutter on the left for the check mark
+// items: [{ id, label, iconName, hint, enabled, separator, checked, danger, children: [{ id, label }] }]; if one entry carries
+// "checked", every row gets a gutter on the left for the check mark; likewise one for the icons if an entry has "iconName"
 import QtQuick
 
 Item {
@@ -19,6 +19,7 @@ Item {
 
     readonly property int itemHeight: 24
     readonly property int menuWidth: 220
+    readonly property int iconGutter: 14 + FiliTheme.space2
 
     function open(x, y, list) {
         // Reset before swapping the list: the submenu binding would read the old index in the new list
@@ -108,7 +109,7 @@ Item {
                 w = Math.max(w, fm.advanceWidth(i.label || "") + hint);
             }
             // Margins of the row, gutter of the check marks, space before the hint
-            return Math.ceil(w) + 2 * FiliTheme.space2 + (gutter ? 18 : 0) + 2 * FiliTheme.space1 + (w > 0 ? FiliTheme.space2 : 0);
+            return Math.ceil(w) + 2 * FiliTheme.space2 + (gutter ? 18 : 0) + (icons ? menu.iconGutter : 0) + 2 * FiliTheme.space1 + (w > 0 ? FiliTheme.space2 : 0);
         }
         width: Math.min(420, Math.max(menu.menuWidth, fit(model)))
         height: col.height + 2 * FiliTheme.space1
@@ -118,6 +119,7 @@ Item {
         border.color: FiliTheme.border
         // Gutter of the check marks (columns shown...)
         readonly property bool gutter: model.some(i => i.checked !== undefined)
+        readonly property bool icons: model.some(i => !!i.iconName)
         Column {
             id: col
             x: FiliTheme.space1
@@ -144,12 +146,19 @@ Item {
                         radius: FiliTheme.radiusControl
                         color: it.on && (p.cur === it.index) ? FiliTheme.surfaceHover : "transparent"
                         Text {
-                            anchors { left: parent.left; leftMargin: FiliTheme.space2 + (p.gutter ? 18 : 0); right: hint.left; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
+                            anchors { left: parent.left; leftMargin: FiliTheme.space2 + (p.gutter ? 18 : 0) + (p.icons ? menu.iconGutter : 0); right: hint.left; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
                             text: it.modelData.label || ""
                             elide: Text.ElideRight
                             font.family: FiliTheme.font
                             font.pixelSize: FiliTheme.size
                             color: !it.on ? FiliTheme.muted : it.modelData.danger === true ? FiliTheme.danger : FiliTheme.text
+                        }
+                        FiliIcon {
+                            visible: !!it.modelData.iconName
+                            anchors { left: parent.left; leftMargin: FiliTheme.space2 + (p.gutter ? 18 : 0); verticalCenter: parent.verticalCenter }
+                            size: 14
+                            name: it.modelData.iconName || ""
+                            color: !it.on ? FiliTheme.muted : it.modelData.danger === true ? FiliTheme.danger : FiliTheme.accentColor
                         }
                         Text {
                             visible: it.modelData.checked === true
