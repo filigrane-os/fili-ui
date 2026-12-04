@@ -358,10 +358,10 @@ Item {
                         cursorShape: Qt.IBeamCursor
                         property int from: 0
                         onPressed: mouse => {
-                            // A click on a link of the rich text opens it: the web and mail in their application, a link to a
+                            // A click on a link of the rich text opens it: the web, mail and a message in their application, a link to a
                             // note ([[name]], or a relative one) through the editor
                             const link = row.editing ? "" : preview.linkAt(mouse.x, mouse.y);
-                            if (/^(https?|mailto|tel):/.test(link)) {
+                            if (/^(https?|mailto|tel|message):/.test(link)) {
                                 Qt.openUrlExternally(link);
                                 return;
                             }

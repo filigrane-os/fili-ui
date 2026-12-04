@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.1
+
+- `FiliBlockEditor`: a click on a `message:` link (a mail, copied from Facteur) opens it.
+
 ## 0.20.0
 
 - Theme: colours by what they are (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `magenta`) and two more roles

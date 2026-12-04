@@ -1007,5 +1007,8 @@ mod tests {
         assert!(h.contains("href=\"person:mailto:a@b.c\">@Ann"), "{h}");
         assert!(h.contains("href=\"mailto:a@b.c\">write"), "{h}");
         assert!(h.contains("href=\"localfile:///tmp/a%20b.pdf\""), "{h}");
+        // A link to a mail (Facteur) stays as it is: the editor hands it to its application
+        let h = inline_html("[Hi](message://%3Ca@b.c%3E)", "#a", true);
+        assert!(h.contains("href=\"message://%3Ca@b.c%3E\""), "{h}");
     }
 }
