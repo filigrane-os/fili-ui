@@ -1,5 +1,5 @@
 // The Rust side of FiliBlockEditor: the QML singleton `FiliMarkdown` (module Fili.UI).
-use crate::markdown::{doc, props, write_atomic};
+use crate::markdown::{doc, export, props, write_atomic};
 use cxx_qt_lib::QString;
 use std::{
     io::Write,
@@ -39,6 +39,12 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "writeText"]
         fn write_text(self: &FiliMarkdown, path: &QString, text: &QString) -> QString;
+        // The same JSON as `load`, from text instead of a file
+        #[qinvokable]
+        fn parse(self: &FiliMarkdown, markdown: &QString) -> QString;
+        // What to send: JSON {html, text, attachments: [{cid, path}]}; `base`: the folder of relative images, or empty
+        #[qinvokable]
+        fn convert(self: &FiliMarkdown, markdown: &QString, base: &QString) -> QString;
         // The Markdown of blocks given as JSON, and the blocks of a piece of Markdown
         #[qinvokable]
         fn markdown(self: &FiliMarkdown, json: &QString) -> QString;
@@ -133,6 +139,18 @@ impl qobject::FiliMarkdown {
                 .err()
                 .unwrap_or_default(),
         )
+    }
+
+    pub fn parse(&self, markdown: &QString) -> QString {
+        let d = doc::parse(&markdown.to_string());
+        QString::from(&serde_json::to_string(&d).unwrap_or_default())
+    }
+
+    pub fn convert(&self, markdown: &QString, base: &QString) -> QString {
+        let base = base.to_string();
+        let base = (!base.is_empty()).then(|| PathBuf::from(base));
+        let out = export::export(&markdown.to_string(), base.as_deref());
+        QString::from(&serde_json::to_string(&out).unwrap_or_default())
     }
 
     pub fn markdown(&self, json: &QString) -> QString {

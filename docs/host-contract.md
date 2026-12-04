@@ -59,3 +59,12 @@ state of the file.
 
 Menu commands: `undo`, `redo`, `format(mark)`, `moveCurrent(-1|1)`, `duplicateCurrent`, `addProperty`.
 
+**Without a file** (a message being written): `openText(markdown)`, `text()`, `edited()`; set `showTitle: false`.
+
+**Sending the content**: the source is always Markdown, the output format is a conversion at the end,
+`fili_ui::markdown::export::export(markdown, base)` in Rust or `FiliMarkdown.convert(markdown, base)` in QML. It returns
+`html` (styles in the tags), `text` (clean Markdown, for `text/plain`) and `attachments` (local images, referred to by
+`cid:`). Front matter, `%% comments %%`, local paths and the address behind a mention are left out. The host shows the
+attachments before sending. A received HTML message to quote, or a signature, is appended after the conversion, never
+edited here.
+

@@ -11,6 +11,8 @@ import Fili.UI
 FocusScope {
     id: ed
     property string path
+    // The text lives in memory (openText), not in a file: nothing is read or written, the host asks for text()
+    property bool inMemory: false
     readonly property string name: path.split("/").pop().replace(/\.md$/, "")
     property string error: ""
     property bool pending: false
@@ -27,6 +29,8 @@ FocusScope {
     signal openLink(string target)
     signal openNote(string path)
     signal saved()
+    // Every change of the content
+    signal edited()
     // What the application adds around the text, each optional:
     // the people offered after "@": function (prefix) → [{name, insert (Markdown)}]; null: dates only
     property var people: null
@@ -145,7 +149,31 @@ FocusScope {
         loaded = true;
         stable = snapshot();
     }
-    Component.onCompleted: load()
+    Component.onCompleted: if (!inMemory) load()
+    // Markdown to edit without a file (a message being written); text() gives it back, FiliMarkdown.convert() its HTML.
+    // Whatever file was open is saved first; false when it could not be
+    function openText(markdown) {
+        saveNow();
+        if (pending)
+            return false;
+        discard();
+        inMemory = true;
+        const d = JSON.parse(FiliMarkdown.parse(markdown));
+        meta = { lead: d.lead, no_final_newline: d.no_final_newline };
+        for (const b of d.blocks)
+            blocks.append(normalize(b));
+        if (blocks.count === 0)
+            blocks.append(blank("para"));
+        error = "";
+        current = -1;
+        loaded = true;
+        stable = snapshot();
+        Qt.callLater(list.positionViewAtBeginning);
+        return true;
+    }
+    function text() {
+        return loaded ? FiliMarkdown.markdown(docJson(rows(0, blocks.count), true)) : "";
+    }
     // The file changed under the editor (the Markdown source view): read again, the change is one undo step
     function reload() {
         const before = stable;
@@ -175,6 +203,7 @@ FocusScope {
         redoStack = [];
         lastKind = "";
         stable = null;
+        inMemory = false;
         path = "";
         blocks.clear();
     }
@@ -185,7 +214,7 @@ FocusScope {
     }
     // Called when the window comes back: another program may have changed the file
     function checkDisk() {
-        if (loaded && !pending && FiliMarkdown.stamp(path) !== stamp) {
+        if (!inMemory && loaded && !pending && FiliMarkdown.stamp(path) !== stamp) {
             if (FiliMarkdown.stamp(path) === "")
                 discard();
             else
@@ -240,6 +269,14 @@ FocusScope {
         const it = list.itemAtIndex(current);
         return { rows: rows(0, blocks.count), focus: current, pos: it ? it.cursor() : 0 };
     }
+    // To be written to the file, if there is one
+    function touched() {
+        if (!inMemory) {
+            pending = true;
+            saveTimer.restart();
+        }
+        edited();
+    }
     function changed(kind, i) {
         const now = Date.now();
         if (!(kind === "type" && lastKind === "type" && lastIndex === i && now - lastTime < 1500)) {
@@ -252,8 +289,7 @@ FocusScope {
         lastIndex = i;
         lastTime = now;
         stable = snapshot();
-        pending = true;
-        saveTimer.restart();
+        touched();
     }
     function restore(s) {
         slash.visible = false;
@@ -263,8 +299,7 @@ FocusScope {
         clearSelection();
         stable = s;
         lastKind = "";
-        pending = true;
-        saveTimer.restart();
+        touched();
         focusBlock(Math.max(0, Math.min(s.focus, blocks.count - 1)), s.pos);
     }
     function undo() {
