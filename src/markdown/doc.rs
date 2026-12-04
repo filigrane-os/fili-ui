@@ -503,8 +503,9 @@ pub fn inline_html(text: &str, accent: &str, days: bool) -> String {
         .replace("</del>", "</s>")
         .replace("<mark>", "<span style=\"background-color:#55ffd166\">")
         .replace("</mark>", "</span>");
-    // A mention (`[@Name](mailto:…)`) opens the person, an ordinary address its application
-    let html = mentions(&html);
+    // A mention (`[@Name](mailto:…)`) opens the person, an ordinary address its application. A mail written as
+    // `message://…` loses the slashes: Qt reads what follows them as a host name and the address as empty
+    let html = mentions(&html).replace("<a href=\"message://", "<a href=\"message:");
     tags(&html, accent, days)
 }
 
@@ -1008,7 +1009,9 @@ mod tests {
         assert!(h.contains("href=\"mailto:a@b.c\">write"), "{h}");
         assert!(h.contains("href=\"localfile:///tmp/a%20b.pdf\""), "{h}");
         // A link to a mail (Facteur) stays as it is: the editor hands it to its application
-        let h = inline_html("[Hi](message://%3Ca@b.c%3E)", "#a", true);
-        assert!(h.contains("href=\"message://%3Ca@b.c%3E\""), "{h}");
+        for link in ["message:%3Ca@b.c%3E", "message://%3Ca@b.c%3E"] {
+            let h = inline_html(&format!("[Hi]({link})"), "#a", true);
+            assert!(h.contains("href=\"message:%3Ca@b.c%3E\""), "{h}");
+        }
     }
 }
