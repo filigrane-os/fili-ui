@@ -11,6 +11,13 @@ for f in "$ROOT"/qml/Fili/UI/*.qml; do
     echo "not ok - $f uses a shader effect: invisible with software rendering" >&2; exit 1
   fi
 done
+# What shows on hover is made transparent, not hidden: an item that takes the pointer as it appears ends the hover that
+# shows it, and Qt reports a binding loop on "visible"
+for f in "$ROOT"/qml/Fili/UI/FiliBlock{Editor,Row,Menu,Properties}.qml; do
+  if grep -qE '^[[:space:]]*visible:.*\.hovered' "$f"; then
+    echo "not ok - $f hides what the hover shows: use opacity" >&2; exit 1
+  fi
+done
 OUT="$(mktemp)"; trap 'rm -f "$OUT"' EXIT
 cd "$ROOT/tests" && QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen "$RUNNER" -import "$ROOT/qml" -input "$ROOT/tests" 2>&1 | grep -vE "Unable to assign" | tee "$OUT"
 # Every file of tests/ (tst_*.qml) runs; one failure anywhere fails

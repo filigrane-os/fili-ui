@@ -12,7 +12,10 @@ fn main() {
 #[cfg(feature = "qml")]
 fn main() {
     // The token list lives here: dependents read it (DEP_FILI_UI_THEME_QML in their build script) to check their QML
-    println!("cargo::metadata=theme_qml={}/qml/Fili/UI/FiliTheme.qml", env!("CARGO_MANIFEST_DIR"));
+    println!(
+        "cargo::metadata=theme_qml={}/qml/Fili/UI/FiliTheme.qml",
+        env!("CARGO_MANIFEST_DIR")
+    );
     let plain = [
         "FocusRing",
         "KineticScroll",
@@ -78,5 +81,21 @@ fn main() {
     for name in plain {
         module = module.qml_file(format!("qml/Fili/UI/{name}.qml"));
     }
-    CxxQtBuilder::new_qml_module(module).qt_module("Quick").build().export();
+    let editor = [
+        "FiliBlockEditor",
+        "FiliBlockRow",
+        "FiliBlockMenu",
+        "FiliBlockProperties",
+    ];
+    let with_editor = std::env::var_os("CARGO_FEATURE_EDITOR").is_some();
+    if with_editor {
+        for name in editor {
+            module = module.qml_file(format!("qml/Fili/UI/{name}.qml"));
+        }
+    }
+    let mut builder = CxxQtBuilder::new_qml_module(module).qt_module("Quick");
+    if with_editor {
+        builder = builder.files(["src/editor.rs"]);
+    }
+    builder.build().export();
 }

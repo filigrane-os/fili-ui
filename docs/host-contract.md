@@ -41,3 +41,30 @@ buttons). Size a tool in a header with `implicitWidth` or `Layout.preferredWidth
 The Filigrane session renders Qt Quick in software (`QT_QUICK_BACKEND=software`). `MultiEffect`, `ShaderEffect`, `ColorOverlay`,
 `DropShadow` and `layer.effect` draw nothing there. The kit tints icons in the file (Casier's sidebar glyphs), masks a round
 picture with a Canvas (`FiliAvatar`) and uses Shapes and Canvas for pictograms; `scripts/run-tests.sh` refuses the others.
+
+## Block editor (`FiliBlockEditor`, crate feature `editor`)
+
+`fili-ui = { ..., features = ["editor"] }`, and `fili_ui::init_editor();` before the QML engine loads. The application gives `path` (a Markdown file) and calls `open(path)`,
+`saveNow()` before leaving it, `checkDisk()` when its window is focused again; `error`, `pending` and `saved()` tell the
+state of the file.
+
+| Optional | Use |
+|---|---|
+| `showTitle`, `renameRequested(name)`, `moved(path)` | the file name as a title that renames |
+| `titles`, `openLink(target)` | `[[` completion and clicks on wikilinks |
+| `backlinks`, `openNote(path)` | "Mentioned in" under the text |
+| `people` (function: prefix → `[{name, insert}]`), `personClicked(link)` | people after `@`; without it, dates only |
+| `linkDays`, `dayClicked(day)` | dates as links in the preview |
+| `conflicted(copy)` | the file changed on disk while edited: the text went to a copy |
+
+Menu commands: `undo`, `redo`, `format(mark)`, `moveCurrent(-1|1)`, `duplicateCurrent`, `addProperty`.
+
+**Without a file** (a message being written): `openText(markdown)`, `text()`, `edited()`; set `showTitle: false`.
+
+**Sending the content**: the source is always Markdown, the output format is a conversion at the end,
+`fili_ui::markdown::export::export(markdown, base)` in Rust or `FiliMarkdown.convert(markdown, base)` in QML. It returns
+`html` (styles in the tags), `text` (clean Markdown, for `text/plain`) and `attachments` (local images, referred to by
+`cid:`). Front matter, `%% comments %%`, local paths and the address behind a mention are left out. The host shows the
+attachments before sending. A received HTML message to quote, or a signature, is appended after the conversion, never
+edited here.
+

@@ -55,3 +55,7 @@ FiliBlockSelect 1.0 FiliBlockSelect.qml
 FiliPicker 1.0 FiliPicker.qml
 FiliPickBar 1.0 FiliPickBar.qml
 FiliTranscript 1.0 FiliTranscript.qml
+FiliBlockEditor 1.0 FiliBlockEditor.qml
+FiliBlockRow 1.0 FiliBlockRow.qml
+FiliBlockMenu 1.0 FiliBlockMenu.qml
+FiliBlockProperties 1.0 FiliBlockProperties.qml

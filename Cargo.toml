@@ -1,6 +1,6 @@
 [package]
 name = "fili-ui"
-version = "0.18.0"
+version = "0.19.0"
 edition = "2024"
 description = "Shared Qt Quick controls, tokens and theme reader for the Filigrane applications (QML module Fili.UI)"
 license = "GPL-3.0-or-later"
@@ -12,11 +12,16 @@ links = "fili-ui"
 # The QML module Fili.UI; without it the crate is the theme reader alone (no Qt needed to build it)
 default = ["qml"]
 qml = ["dep:cxx", "dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx-qt-build"]
+# FiliBlockEditor, the Markdown block editor, and its model: pulls comrak and serde
+editor = ["qml", "dep:comrak", "dep:serde", "dep:serde_json"]
 
 [dependencies]
 cxx = { version = "1.0.205", optional = true }
 cxx-qt = { version = "0.10.0", optional = true }
 cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"], optional = true }
+comrak = { version = "1.3.0", default-features = false, optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
 
 [build-dependencies]
 cxx-qt-build = { version = "0.10.0", optional = true }
