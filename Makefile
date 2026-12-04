@@ -9,6 +9,7 @@ check:
 	cargo check --locked
 	scripts/run-tests.sh
 	cargo test --locked --no-default-features
+	cargo test --locked --features editor
 	python3 -I scripts/theme-json themes/filigrane.toml | cmp - demo/theme.json
 	$(QT)/qmllint --max-warnings 100 -I qml $(QML)/*.qml demo/Demo.qml
 demo:

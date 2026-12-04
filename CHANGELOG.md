@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0
+
+- `FiliBlockEditor` (new, crate feature `editor`): the Markdown block editor of Carnet (blocks, "/" menu, `[[` and `@`
+  completion, properties, files dropped, undo over the whole file), with its Rust side `FiliMarkdown` and the plain Rust
+  model `fili_ui::markdown`. Applications that do not enable the feature carry none of it.
+
 ## 0.18.0
 
 - `FiliMenu`: an entry may carry an `iconName`, drawn before its label in the accent colour.
