@@ -32,6 +32,17 @@ QtObject {
     readonly property color text: m.text
     readonly property color warning: m.warning
     readonly property color danger: m.danger
+    readonly property color success: m.success
+    readonly property color secondary: m.secondary
+    readonly property color info: m.info
+    // The theme's shade of each colour, for what is not a role (tags, charts, file kinds)
+    readonly property color red: m.red
+    readonly property color orange: m.orange
+    readonly property color yellow: m.yellow
+    readonly property color green: m.green
+    readonly property color cyan: m.cyan
+    readonly property color blue: m.blue
+    readonly property color magenta: m.magenta
     // Selection: a lighter tone of the theme, a wash of the text colour strong enough to stand out from the background (no
     // accent: a selected row or text is a state, the accent is kept for the main action). It follows the mode and never jumps
     // a full luminosity step. Hover is fainter; selected + hover and pressed are a little stronger.

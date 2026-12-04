@@ -114,6 +114,17 @@ pub const KEYS: &[(&str, Kind)] = &[
     ("warning", Kind::Color),
     ("danger", Kind::Color),
     ("success", Kind::Color),
+    // Roles added next to the former ones: a second colour that sets apart without drawing the eye, neutral information
+    ("secondary", Kind::Color),
+    ("info", Kind::Color),
+    // Colours by what they are (the theme's own shade of each), for what is not a role: terminal, icons, charts, tags
+    ("red", Kind::Color),
+    ("orange", Kind::Color),
+    ("yellow", Kind::Color),
+    ("green", Kind::Color),
+    ("cyan", Kind::Color),
+    ("blue", Kind::Color),
+    ("magenta", Kind::Color),
     ("accent", Kind::Color),        // optional: without a value, the accent follows `fili-theme accent`
     ("accent_bright", Kind::Color), // optional
     ("font", Kind::Str),
@@ -145,6 +156,21 @@ pub const KEYS: &[(&str, Kind)] = &[
     ("tab_bar_height", Kind::Int),
     ("tab_height", Kind::Int),
 ];
+
+/// The colour keys named after what they are
+pub const HUES: &[&str] = &["red", "orange", "yellow", "green", "cyan", "blue", "magenta"];
+
+/// The keys that say what a colour is for: their value may be the name of a hue (`danger = "red"`)
+pub const ROLES: &[&str] = &["accent", "accent_bright", "secondary", "info", "success", "warning", "danger"];
+
+/// Place of a hue in the 16 ANSI colours of a terminal palette (orange has none)
+fn ansi_index(hue: &str) -> Option<usize> {
+    ["red", "green", "yellow", "blue", "magenta", "cyan"].iter().position(|h| *h == hue).map(|i| i + 1)
+}
+
+fn valid_value(key: &str, kind: Kind, s: &str) -> bool {
+    valid(kind, s) || (ROLES.contains(&key) && HUES.contains(&s))
+}
 
 /// Keys of `[terminal.<mode>]`
 pub const TERMINAL_KEYS: &[(&str, Kind)] = &[
@@ -345,7 +371,33 @@ impl Layers {
             (&self.defaults, &section, true),
             (&self.defaults, "theme", true),
         ];
-        order.iter().filter(|(_, _, on)| *on).filter_map(|(s, sec, _)| get_str(s, sec, key)).find(|v| valid(kind, v)).map(str::to_string)
+        let mut found = None;
+        for (i, (s, sec, on)) in order.iter().enumerate() {
+            if !on {
+                continue;
+            }
+            found = get_str(s, sec, key).filter(|v| valid_value(key, kind, v)).map(str::to_string);
+            // A theme that gives a terminal palette but does not name its colours: the palette's, before the reference's
+            if found.is_none() && i == 5 && self.base_draws(mode) {
+                found = self.palette_colour(mode, key);
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        match found {
+            Some(name) if kind == Kind::Color && HUES.contains(&name.as_str()) => self.value(mode, &name, Kind::Color),
+            v => v,
+        }
+    }
+
+    /// The colour of `hue` in the terminal palette of the theme in use
+    fn palette_colour(&self, mode: &str, hue: &str) -> Option<String> {
+        let at = ansi_index(hue)?;
+        match get(&self.base, &format!("terminal.{mode}"), "palette") {
+            Some(Val::List(l)) if valid_palette(l) => Some(l[at].clone()),
+            _ => None,
+        }
     }
 
     /// Accent tones by name: [dark, dark bright, light, light bright]. The theme's tones complete or replace the
@@ -705,7 +757,7 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
                     None => warnings.push(format!("{at}: unknown key (ignored)")),
                     Some(_) if !is_look(key) => warnings.push(format!("{at}: layout key, a theme cannot change it (ignored)")),
                     Some((_, kind)) => {
-                        if !valid(*kind, text_val) {
+                        if !valid_value(key, *kind, text_val) {
                             err(format!("{at}: invalid value {text_val:?}"));
                         }
                     }
@@ -809,6 +861,23 @@ fn json_list(l: &[String]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_role_may_name_a_hue_and_hues_follow_the_palette_of_the_theme() {
+        let palette: Vec<String> = (0..16).map(|i| format!("\"#0000{i:02x}\"")).collect();
+        let base = format!("[theme.dark]\ndanger = \"orange\"\norange = \"#aa5500\"\n[terminal.dark]\npalette = [{}]\n", palette.join(", "));
+        let l = Layers::from_texts("", "", &base);
+        assert_eq!(mode_value(&l, "dark", "danger"), "#aa5500");
+        assert_eq!(mode_value(&l, "dark", "red"), "#000001");
+        assert_eq!(mode_value(&l, "dark", "blue"), "#000004");
+        // The reference's info is its blue: it follows the blue of the theme
+        assert_eq!(mode_value(&l, "dark", "info"), "#000004");
+        // A user's own hue wins, and the roles that name it follow
+        let l = Layers::from_texts("", "[theme]\norange = \"#123456\"\n", &base);
+        assert_eq!(mode_value(&l, "dark", "danger"), "#123456");
+        assert!(check("[theme.dark]\nwarning = \"orange\"\n", None).iter().all(|i| !i.error));
+        assert!(check("[theme.dark]\nbackground = \"orange\"\n", None).iter().any(|i| i.error));
+    }
 
     fn mode_value(l: &Layers, mode: &str, key: &str) -> String {
         l.resolve(mode, "default").get(key).cloned().unwrap_or_default()

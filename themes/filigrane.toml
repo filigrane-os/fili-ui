@@ -6,6 +6,8 @@
 # A named theme changes how things look, never the layout: the layout keys below (row_height ... tab_height), the
 # spacing scale and the icon font are taken from this file or from the user's own files only.
 #
+# Hues (red ... magenta) are the theme's own shade of each colour; roles (accent, secondary, info, success, warning, danger)
+# say what a colour is for and may name a hue. The interface uses the roles, the terminal and the icons the hues.
 # Colors: "#rgb", "#rrggbb" or "#aarrggbb". Sizes: integers (pixels). An invalid value is ignored.
 
 [meta]
@@ -71,6 +73,15 @@ text = "#dbe7f4"              # main text
 warning = "#d2bf92"
 danger = "#c98f93"
 success = "#a3bfa8"
+secondary = "blue"
+info = "blue"
+red = "#c98f93"
+orange = "#d4a27f"
+yellow = "#d2bf92"
+green = "#a3bfa8"
+cyan = "#95c0c6"
+blue = "#9dbbd6"
+magenta = "#b3a8c9"
 # accent = "#9dbbd6"          # fixed accent; unset = follows `fili-theme accent` (see [theme.accents])
 # accent_bright = "#b9d0e4"
 
@@ -88,6 +99,15 @@ text = "#1c222b"
 warning = "#80662b"
 danger = "#9a4f55"
 success = "#4a7354"
+secondary = "blue"
+info = "blue"
+red = "#9a4f55"
+orange = "#8f5530"
+yellow = "#80662b"
+green = "#4a7354"
+cyan = "#3d6f75"
+blue = "#3f5a78"
+magenta = "#6b5b8a"
 # accent = "#3f5a78"
 # accent_bright = "#2f4a66"
 
