@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.0
+
+- Theme: colours by what they are (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `magenta`) and two more roles
+  (`secondary`, `info`); a role may name a hue (`danger = "red"`). A theme that only gives a terminal palette has its
+  hues taken from it. `FiliTheme` exposes them, with `success`.
+
 ## 0.19.0
 
 - `FiliBlockEditor` (new, crate feature `editor`): the Markdown block editor of Carnet (blocks, "/" menu, `[[` and `@`

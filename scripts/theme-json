@@ -3,4 +3,10 @@
 import json, sys, tomllib
 t = tomllib.load(open(sys.argv[1], "rb"))["theme"]
 base = {k: v for k, v in t.items() if not isinstance(v, dict)}
-print(json.dumps({"dark": {**base, **t["dark"]}, "light": {**base, **t["light"]}, "accents": t["accents"]}))
+def mode(m):
+    out = {**base, **t[m]}
+    # A role may name a hue
+    return {k: out.get(v, v) if isinstance(v, str) else v for k, v in out.items()}
+
+
+print(json.dumps({"dark": mode("dark"), "light": mode("light"), "accents": t["accents"]}))
