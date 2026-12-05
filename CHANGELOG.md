@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.20.1
+## 0.21.0
 
+- `FiliBlockEditor`: the selected blocks, or the block being edited, can be turned into another kind (`turnInto(id)`;
+  "/" or a right click on a handle while blocks are selected). Each property shows its type.
+- `FiliBlockEditor`: Delete and the other keys act on selected blocks even when one of them was being typed in; several
+  lines pasted in a callout, a quote or code stay inside it.
 - `FiliBlockEditor`: a click on a `message:` link (a mail, copied from Facteur) opens it.
 
 ## 0.20.0

@@ -81,9 +81,23 @@ Column {
                 font.pixelSize: FiliTheme.sizeSmall
                 color: FiliTheme.muted
             }
+            // What the value is, as it is read from the note: text, date, list or check box
+            Text {
+                id: type
+                visible: line.modelData.kind !== "raw"
+                anchors { top: parent.top; topMargin: 5 }
+                width: 64
+                elide: Text.ElideRight
+                text: line.modelData.kind === "date" ? FiliHost.tr("Date") : line.modelData.kind === "list" ? FiliHost.tr("List")
+                      : line.modelData.kind === "check" ? FiliHost.tr("Checkbox") : FiliHost.tr("Text")
+                font.family: FiliTheme.mono
+                font.pixelSize: FiliTheme.sizeSmall
+                color: FiliTheme.alpha(FiliTheme.muted, 0.7)
+            }
             Field {
                 id: name
                 visible: line.modelData.kind !== "raw"
+                x: type.width + FiliTheme.space2
                 width: 130
                 anchors.top: parent.top
                 anchors.topMargin: 2

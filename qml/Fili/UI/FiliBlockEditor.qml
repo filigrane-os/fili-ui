@@ -545,6 +545,18 @@ FocusScope {
     // Several lines pasted in a block become blocks; one line is pasted by the TextEdit itself
     function paste(i, edit) {
         const t = FiliMarkdown.clipboardText();
+        const kind = blocks.get(i).kind;
+        // A callout, a quote and code hold several lines: what is pasted stays in them, as text
+        if (t !== "" && (kind === "callout" || kind === "quote" || sourceKinds.indexOf(kind) >= 0)) {
+            const lines = t.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+            const a = edit.selectionStart, b = edit.selectionEnd;
+            const from = a === b ? edit.cursorPosition : a, to = a === b ? from : b;
+            const text = blocks.get(i).text;
+            setFields(i, { text: text.slice(0, from) + lines + text.slice(to) });
+            changed("struct", i);
+            focusBlock(i, from + lines.length);
+            return true;
+        }
         if (t.indexOf("\n") < 0)
             return false;
         const parsed = JSON.parse(FiliMarkdown.blocks(t));
@@ -578,13 +590,18 @@ FocusScope {
         slash.visible = false;
         selA = Math.max(0, Math.min(a, blocks.count - 1));
         selB = Math.max(0, Math.min(b, blocks.count - 1));
-        ed.forceActiveFocus();
+        // An item of its own: giving the focus to the editor (a scope) would give it back to the text being typed in,
+        // and Delete would then erase a character instead of the blocks
+        blockKeys.forceActiveFocus();
         list.positionViewAtIndex(selB, ListView.Contain);
     }
     function clearSelection() {
         selA = -1;
         selB = -1;
+        turnMenu.visible = false;
     }
+    // Unhandled keys go on to the editor (below)
+    Item { id: blockKeys }
     function deleteSelection() {
         const from = selFrom;
         blocks.remove(from, selTo - from + 1);
@@ -602,9 +619,80 @@ FocusScope {
         selectBlocks(at, at + n - 1);
     }
 
+    // The kind of the selected blocks, or of the block last edited, changed at once (one undo step): "text", "h1", "h2",
+    // "h3", "bullet", "number", "todo", "quote", "callout", "code". A divider, a table and the properties stay what they are
+    function turnInto(id) {
+        const item = turnMenu.all.find(x => x.id === id);
+        const from = blockMode ? selFrom : current, to = blockMode ? selTo : current;
+        if (!item || !loaded || from < 0 || from >= blocks.count)
+            return false;
+        const keep = blockMode;
+        const listy = listKinds.indexOf(item.spec.kind) >= 0;
+        const single = listy || item.spec.kind === "heading";
+        let added = 0, changedOne = false;
+        // From the last: a block of several lines becomes several, which moves only what follows it
+        for (let i = to; i >= from; i--) {
+            const b = blocks.get(i);
+            if (b.kind === "rule" || b.kind === "table" || b.kind === "front")
+                continue;
+            const wasList = listKinds.indexOf(b.kind) >= 0;
+            const spec = Object.assign({ level: 1, marker: "-", number: 1, checked: false, lang: "", fence: "", title: "", fold: "", indent: wasList && listy ? b.indent : "", depth: wasList && listy ? b.depth : 0 }, item.spec);
+            const lines = single ? b.text.split("\n").filter(l => l.trim() !== "") : [b.text];
+            if (lines.length === 0)
+                lines.push("");
+            // Replaced, not changed in place: a text field that changes of format would report it as typing
+            const made = lines.map((text, k) => Object.assign(blank(spec.kind), spec, { text: text, blanks: k === 0 ? b.blanks : -1 }, spec.kind === "number" ? { number: k + 1 } : {}));
+            blocks.remove(i);
+            made.forEach((o, k) => blocks.insert(i + k, o));
+            added += made.length - 1;
+            changedOne = true;
+        }
+        turnMenu.visible = false;
+        if (!changedOne)
+            return false;
+        changed("struct", from);
+        if (keep)
+            selectBlocks(from, to + added);
+        else
+            focusBlock(from, -1);
+        return true;
+    }
+    // The list of kinds, beside the selected blocks ("/" while they are selected, or a right click on a handle)
+    function openTurnMenu() {
+        const it = list.itemAtIndex(selFrom);
+        if (!blockMode || !it)
+            return;
+        const p = it.mapToItem(ed, columnX, it.height);
+        turnMenu.current = 0;
+        turnMenu.x = Math.max(8, Math.min(p.x, ed.width - turnMenu.width - 8));
+        turnMenu.y = Math.max(8, Math.min(p.y, ed.height - turnMenu.height - 8));
+        turnMenu.visible = true;
+    }
+    FiliBlockMenu {
+        id: turnMenu
+        visible: false
+        all: slash.all.filter(x => x.id !== "divider" && x.id !== "property")
+        onPicked: item => ed.turnInto(item.id)
+    }
+
     Keys.onPressed: e => {
         if (!blockMode)
             return;
+        if (turnMenu.visible) {
+            e.accepted = true;
+            if (e.key === Qt.Key_Up || e.key === Qt.Key_Down)
+                turnMenu.step(e.key === Qt.Key_Up ? -1 : 1);
+            else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Tab)
+                turnMenu.pick();
+            else if (e.key === Qt.Key_Escape)
+                turnMenu.visible = false;
+            return;
+        }
+        if (e.text === "/") {
+            e.accepted = true;
+            openTurnMenu();
+            return;
+        }
         const ctrl = e.modifiers & Qt.ControlModifier, shift = e.modifiers & Qt.ShiftModifier;
         e.accepted = true;
         if (e.key === Qt.Key_Escape)

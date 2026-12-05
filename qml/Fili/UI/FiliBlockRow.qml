@@ -137,6 +137,15 @@ Item {
             TapHandler {
                 onTapped: row.editor.selectBlocks(row.index, row.index)
             }
+            // Right click: the kinds the block (or the selected blocks) can be turned into
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: {
+                    if (!row.selected)
+                        row.editor.selectBlocks(row.index, row.index);
+                    row.editor.openTurnMenu();
+                }
+            }
             DragHandler {
                 id: drag
                 target: null
