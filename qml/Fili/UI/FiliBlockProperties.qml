@@ -92,7 +92,18 @@ Column {
                       : line.modelData.kind === "check" ? FiliHost.tr("Checkbox") : FiliHost.tr("Text")
                 font.family: FiliTheme.mono
                 font.pixelSize: FiliTheme.sizeSmall
-                color: FiliTheme.alpha(FiliTheme.muted, 0.7)
+                color: typeArea.containsMouse ? FiliTheme.text : FiliTheme.alpha(FiliTheme.muted, 0.7)
+                // A click: the other types
+                MouseArea {
+                    id: typeArea
+                    anchors.fill: parent
+                    anchors.margins: -3
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: panel.editor.openTypeMenu(panel.blockIndex, line.index, line.modelData.kind, mapToItem(null, 0, height))
+                }
+                Accessible.role: Accessible.Button
+                Accessible.name: FiliHost.tr("Property type") + ": " + text
             }
             Field {
                 id: name

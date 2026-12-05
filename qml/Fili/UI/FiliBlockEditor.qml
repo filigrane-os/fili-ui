@@ -619,45 +619,55 @@ FocusScope {
         selectBlocks(at, at + n - 1);
     }
 
-    // The kind of the selected blocks, or of the block last edited, changed at once (one undo step): "text", "h1", "h2",
-    // "h3", "bullet", "number", "todo", "quote", "callout", "code". A divider, a table and the properties stay what they are
+    // The selected blocks, or the block last edited, become one block of another kind (one undo step): "text", "h1",
+    // "h2", "h3", "bullet", "number", "todo", "quote", "callout", "code". Several blocks are merged first, their texts
+    // line after line (on one line for a heading). A divider, a table and the properties stay what they are, apart
     function turnInto(id) {
         const item = turnMenu.all.find(x => x.id === id);
         const from = blockMode ? selFrom : current, to = blockMode ? selTo : current;
         if (!item || !loaded || from < 0 || from >= blocks.count)
             return false;
         const keep = blockMode;
-        const listy = listKinds.indexOf(item.spec.kind) >= 0;
-        const single = listy || item.spec.kind === "heading";
-        let added = 0, changedOne = false;
-        // From the last: a block of several lines becomes several, which moves only what follows it
-        for (let i = to; i >= from; i--) {
-            const b = blocks.get(i);
-            if (b.kind === "rule" || b.kind === "table" || b.kind === "front")
+        const kind = item.spec.kind;
+        const listy = listKinds.indexOf(kind) >= 0;
+        const solid = i => ["rule", "table", "front"].indexOf(blocks.get(i).kind) >= 0;
+        let gone = 0, first = -1;
+        // Run by run of blocks that can be merged, from the last: what comes before does not move
+        for (let end = to; end >= from; end--) {
+            if (solid(end))
                 continue;
-            const wasList = listKinds.indexOf(b.kind) >= 0;
-            const spec = Object.assign({ level: 1, marker: "-", number: 1, checked: false, lang: "", fence: "", title: "", fold: "", indent: wasList && listy ? b.indent : "", depth: wasList && listy ? b.depth : 0 }, item.spec);
-            const lines = single ? b.text.split("\n").filter(l => l.trim() !== "") : [b.text];
-            if (lines.length === 0)
-                lines.push("");
+            let start = end;
+            while (start - 1 >= from && !solid(start - 1))
+                start--;
+            const run = rows(start, end + 1);
+            const head = run[0];
+            const wasList = listKinds.indexOf(head.kind) >= 0;
+            let lines = run.map(r => r.text).join("\n").split("\n");
+            // An empty line ends a paragraph, an item or a heading: only code and boxes keep theirs
+            if (["code", "quote", "callout"].indexOf(kind) < 0)
+                lines = lines.filter(l => l.trim() !== "");
+            const spec = Object.assign({ level: 1, marker: "-", number: 1, checked: head.kind === "todo" && head.checked, lang: "", fence: "", title: "", fold: "", indent: wasList && listy ? head.indent : "", depth: wasList && listy ? head.depth : 0 }, item.spec);
+            if (kind === "callout" && head.kind === "callout")
+                Object.assign(spec, { lang: head.lang, title: head.title, fold: head.fold });
             // Replaced, not changed in place: a text field that changes of format would report it as typing
-            const made = lines.map((text, k) => Object.assign(blank(spec.kind), spec, { text: text, blanks: k === 0 ? b.blanks : -1 }, spec.kind === "number" ? { number: k + 1 } : {}));
-            blocks.remove(i);
-            made.forEach((o, k) => blocks.insert(i + k, o));
-            added += made.length - 1;
-            changedOne = true;
+            const made = Object.assign(blank(kind), spec, { text: lines.join(kind === "heading" ? " " : "\n"), blanks: run[run.length - 1].blanks });
+            blocks.remove(start, run.length);
+            blocks.insert(start, made);
+            gone += run.length - 1;
+            first = start;
+            end = start;
         }
         turnMenu.visible = false;
-        if (!changedOne)
+        if (first < 0)
             return false;
-        changed("struct", from);
+        changed("struct", first);
         if (keep)
-            selectBlocks(from, to + added);
+            selectBlocks(from, to - gone);
         else
-            focusBlock(from, -1);
+            focusBlock(first, -1);
         return true;
     }
-    // The list of kinds, beside the selected blocks ("/" while they are selected, or a right click on a handle)
+    // The list of kinds, beside the selected blocks ("/" while they are selected)
     function openTurnMenu() {
         const it = list.itemAtIndex(selFrom);
         if (!blockMode || !it)
@@ -673,6 +683,175 @@ FocusScope {
         visible: false
         all: slash.all.filter(x => x.id !== "divider" && x.id !== "property")
         onPicked: item => ed.turnInto(item.id)
+    }
+
+    // ---- Context menu (right click) ------------------------------------------------------------------------
+    // On the text being edited: the commands of the text; elsewhere on a block: those of the block, or of the selection
+    property var menuTarget: null
+    // The block whose text keeps its source and its selection while the menu has the keyboard
+    property int menuRow: -1
+    function turnEntries() {
+        return { id: "turn", label: FiliHost.tr("Turn Into"), children: turnMenu.all.map(x => ({ id: "turn:" + x.id, label: x.label })) };
+    }
+    function textEntries(i, selected) {
+        const list = [
+            { id: "cut", label: FiliHost.tr("Cut"), hint: "Ctrl+X", enabled: selected },
+            { id: "copy", label: FiliHost.tr("Copy"), hint: "Ctrl+C", enabled: selected },
+            { id: "paste", label: FiliHost.tr("Paste"), hint: "Ctrl+V" },
+            { id: "select-all", label: FiliHost.tr("Select All"), hint: "Ctrl+A" },
+            { separator: true }
+        ];
+        if (sourceKinds.indexOf(blocks.get(i).kind) < 0)
+            list.push({ id: "format", label: FiliHost.tr("Format"), children: [
+                    { id: "mark:**", label: FiliHost.tr("Bold") }, { id: "mark:_", label: FiliHost.tr("Italic") },
+                    { id: "mark:~~", label: FiliHost.tr("Strikethrough") }, { id: "mark:==", label: FiliHost.tr("Highlight") },
+                    { id: "mark:`", label: FiliHost.tr("Inline Code") }] },
+                { id: "link", label: FiliHost.tr("Add Link") }, { id: "note-link", label: FiliHost.tr("Link to a Note") });
+        list.push(turnEntries(), { separator: true },
+            { id: "duplicate", label: FiliHost.tr("Duplicate Block") },
+            { id: "delete", label: FiliHost.tr("Delete Block"), danger: true });
+        return list;
+    }
+    function blockEntries() {
+        return [
+            { id: "block-cut", label: FiliHost.tr("Cut"), hint: "Ctrl+X" },
+            { id: "block-copy", label: FiliHost.tr("Copy"), hint: "Ctrl+C" },
+            { id: "duplicate", label: FiliHost.tr("Duplicate"), hint: "Ctrl+D" },
+            { separator: true },
+            turnEntries(),
+            { id: "up", label: FiliHost.tr("Move Up"), hint: "Ctrl+Shift+↑" },
+            { id: "down", label: FiliHost.tr("Move Down"), hint: "Ctrl+Shift+↓" },
+            { separator: true },
+            { id: "delete", label: FiliHost.tr("Delete"), danger: true }
+        ];
+    }
+    // `at`: a point of the window
+    function openContextMenu(i, at) {
+        if (!loaded || i < 0 || i >= blocks.count)
+            return;
+        const p = ed.mapFromItem(null, at.x, at.y);
+        const it = list.itemAtIndex(i);
+        slash.visible = false;
+        turnMenu.visible = false;
+        if (!blockMode && it && it.editItem.activeFocus) {
+            const edit = it.editItem;
+            menuTarget = { i: i, a: edit.selectionStart, b: edit.selectionEnd, p: edit.cursorPosition };
+            menuRow = i;
+            contextMenu.open(p.x, p.y, textEntries(i, edit.selectionStart !== edit.selectionEnd));
+            return;
+        }
+        if (!(blockMode && i >= selFrom && i <= selTo))
+            selectBlocks(i, i);
+        menuTarget = { i: -1 };
+        contextMenu.open(p.x, p.y, blockEntries());
+    }
+    function runContext(id) {
+        const t = menuTarget;
+        if (!t)
+            return;
+        if (t.i < 0) {
+            if (id === "block-copy" || id === "block-cut")
+                copySelection();
+            if (id === "block-cut" || id === "delete")
+                deleteSelection();
+            else if (id === "duplicate")
+                duplicateSelection();
+            else if (id === "up" || id === "down")
+                moveCurrent(id === "up" ? -1 : 1);
+            else if (id.startsWith("turn:"))
+                turnInto(id.slice(5));
+            return;
+        }
+        const it = list.itemAtIndex(t.i);
+        if (!it)
+            return;
+        const edit = it.editItem;
+        edit.forceActiveFocus();
+        edit.cursorPosition = t.p;
+        if (t.a !== t.b)
+            edit.select(t.p === t.a ? t.b : t.a, t.p);
+        current = t.i;
+        const chosen = () => edit.getText(t.a, t.b).replace(/[\u2028\u2029]/g, "\n").replace(/\u00a0/g, " ");
+        if (id === "copy" || id === "cut") {
+            FiliMarkdown.copyText(chosen());
+            if (id === "cut")
+                edit.remove(t.a, t.b);
+        } else if (id === "paste") {
+            if (!paste(t.i, edit))
+                edit.paste();
+        } else if (id === "select-all") {
+            edit.selectAll();
+        } else if (id.startsWith("mark:")) {
+            wrapInline(edit, id.slice(5));
+        } else if (id === "link") {
+            edit.insert(t.b, "]()");
+            edit.insert(t.a, "[");
+            // Where the address goes
+            edit.cursorPosition = t.b + 3;
+        } else if (id === "note-link") {
+            if (t.a === t.b) {
+                edit.insert(t.a, "[[");
+            } else {
+                edit.insert(t.b, "]]");
+                edit.insert(t.a, "[[");
+                edit.cursorPosition = t.b + 4;
+            }
+        } else if (id.startsWith("turn:")) {
+            turnInto(id.slice(5));
+        } else if (id === "duplicate") {
+            insertBlocks(t.i + 1, rows(t.i, t.i + 1));
+            changed("struct", t.i + 1);
+            focusBlock(t.i + 1, -1);
+        } else if (id === "delete") {
+            selectBlocks(t.i, t.i);
+            deleteSelection();
+        }
+    }
+    FiliMenu {
+        id: contextMenu
+        onActivated: id => id.startsWith("type:") ? ed.setPropertyType(id.slice(5)) : ed.runContext(id)
+        // Closed: the keyboard goes back where it was, after the command chosen (if any) has run
+        onVisibleChanged: if (!visible) Qt.callLater(ed.menuClosed)
+    }
+    function menuClosed() {
+        if (contextMenu.visible)
+            return;
+        if (blockMode) {
+            blockKeys.forceActiveFocus();
+        } else if (menuRow >= 0 && menuRow < blocks.count) {
+            const it = list.itemAtIndex(menuRow);
+            if (it && current === menuRow)
+                it.editItem.forceActiveFocus();
+        }
+        menuRow = -1;
+    }
+
+    // ---- The type of a property ----------------------------------------------------------------------------
+    property var typeTarget: null
+    function openTypeMenu(i, prop, kind, at) {
+        const p = ed.mapFromItem(null, at.x, at.y);
+        typeTarget = { i: i, prop: prop };
+        menuTarget = null;
+        const names = [["text", FiliHost.tr("Text")], ["date", FiliHost.tr("Date")], ["list", FiliHost.tr("List")], ["check", FiliHost.tr("Checkbox")]];
+        contextMenu.open(p.x, p.y, names.map(n => ({ id: "type:" + n[0], label: n[1], checked: n[0] === kind })));
+    }
+    // The value follows as far as it can: a list from its commas, a box ticked for "true" or "yes", today for a date
+    function setPropertyType(kind) {
+        const t = typeTarget;
+        if (!t || t.i >= blocks.count)
+            return;
+        const p = JSON.parse(FiliMarkdown.properties(blocks.get(t.i).text))[t.prop];
+        if (!p || p.kind === kind || p.kind === "raw")
+            return;
+        const text = p.kind === "list" ? p.items.join(", ") : p.value;
+        if (kind === "text")
+            editProperties(t.i, { text: [t.prop, text] });
+        else if (kind === "list")
+            editProperties(t.i, { items: [t.prop, text.split(",").map(x => x.trim()).filter(x => x !== "")] });
+        else if (kind === "check")
+            editProperties(t.i, { check: [t.prop, /^(true|yes|1|x)$/i.test(text.trim())] });
+        else
+            editProperties(t.i, { value: [t.prop, /^\d{4}-\d\d-\d\d$/.test(text) ? text : Qt.formatDate(new Date(), "yyyy-MM-dd")] });
     }
 
     Keys.onPressed: e => {

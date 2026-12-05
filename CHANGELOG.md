@@ -2,8 +2,9 @@
 
 ## 0.21.0
 
-- `FiliBlockEditor`: the selected blocks, or the block being edited, can be turned into another kind (`turnInto(id)`;
-  "/" or a right click on a handle while blocks are selected). Each property shows its type.
+- `FiliBlockEditor`: context menu on a right click (cut, copy, paste, formats, links, Turn Into, duplicate, move,
+  delete). Turn Into (`turnInto(id)`, "/" while blocks are selected) merges the selected blocks into one first.
+  Each property shows its type; a click on it changes it.
 - `FiliBlockEditor`: Delete and the other keys act on selected blocks even when one of them was being typed in; several
   lines pasted in a callout, a quote or code stay inside it.
 - `FiliBlockEditor`: a click on a `message:` link (a mail, copied from Facteur) opens it.
