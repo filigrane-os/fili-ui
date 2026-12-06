@@ -22,6 +22,8 @@ pub enum Edit {
     #[default]
     Add,
     Value(usize, String),
+    /// A value that stays text, quoted when it would be read as a date or a check box
+    Text(usize, String),
     Items(usize, Vec<String>),
     Check(usize, bool),
     Name(usize, String),
@@ -151,8 +153,9 @@ fn read_one(lines: &[&str]) -> Prop {
     } else if rest.is_empty() && matches!(key, "tags" | "aliases") {
         ("list", String::new(), Vec::new())
     } else {
-        let v = unquote(rest);
-        (if is_date(&v) { "date" } else { "text" }, v, Vec::new())
+        // A quoted date is text, as Obsidian reads it
+        let date = is_date(rest);
+        (if date { "date" } else { "text" }, unquote(rest), Vec::new())
     };
     p.key = key.to_string();
     p.kind = kind.to_string();
@@ -282,6 +285,16 @@ pub fn edit(text: &str, change: &Edit) -> String {
                     };
             }
         }
+        Edit::Text(i, value) => {
+            if let Some(p) = props.get_mut(*i).filter(|p| p.kind != "raw") {
+                let value = value.replace(['\n', '\r'], " ");
+                p.source = if is_date(&value) || value == "true" || value == "false" {
+                    vec![format!("{}: \"{value}\"", p.key)]
+                } else {
+                    vec![value_line(&p.key, &value)]
+                };
+            }
+        }
         Edit::Items(i, items) => {
             if let Some(p) = props.get_mut(*i).filter(|p| p.kind != "raw") {
                 p.source = list_lines(p, items);
@@ -337,6 +350,15 @@ mod tests {
         // A name already taken, or a source entry, is not touched
         assert_eq!(edit(FRONT, &Edit::Name(4, "Tags".into())), FRONT);
         assert_eq!(edit(FRONT, &Edit::Value(6, "x".into())), FRONT);
+    }
+
+    #[test]
+    fn a_value_made_text_stays_text() {
+        for value in ["2026-12-04", "true", "false", "a: b", "plain", ""] {
+            let t = edit("k: 1", &Edit::Text(0, value.into()));
+            let p = &read(&t)[0];
+            assert_eq!((p.kind.as_str(), p.value.as_str()), ("text", value), "{t}");
+        }
     }
 
     #[test]
