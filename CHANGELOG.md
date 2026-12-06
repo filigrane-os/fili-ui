@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.22.0
+
+- `FiliChip`: a value as a coloured pill (the theme's hues, from the text when none is chosen).
+- `FiliOptionPicker`: values chosen among options or created, their colours.
+- `FiliPropertyTypes`: text, number, select, multi-select, status, date, person, files, checkbox, URL, phone, email.
+- `FiliBlockEditor`: with `propertySchema`, properties take these types; their lists show as pills.
+- `FiliBlockEditor`: `contacts(type, text)` fills the person, e-mail and phone fields from an address book, with each
+  contact's photo and a hint (the name of an address, the address of a name); `personOf(name)` lets the people of a person
+  field be opened (`contactOpened`), from a menu when there are several. E-mail and phone take one value, without
+  the options of another type.
+- `FiliOptionPicker`: options may carry `hint`, `person` and `photo` (shown with `FiliAvatar`).
+- `FiliDatePicker` (new): a day, a time or a range of days on a small calendar.
+- `FiliBlockEditor`: context menu on a right click (cut, copy, paste, formats, links, Turn Into, duplicate, move,
+  delete). Turn Into (`turnInto(id)`, "/" while blocks are selected) merges the selected blocks into one first.
+  Each property shows its type; a click on it changes it.
+- `FiliBlockEditor`: Delete and the other keys act on selected blocks even when one of them was being typed in; several
+  lines pasted in a callout, a quote or code stay inside it.
+- `FiliBlockEditor`: a click on a `message:` link (a mail, copied from Facteur) opens it.
+
 ## 0.21.0
 
 - `FiliSelect`: 34 high like `FiliTextField` (it was 26); its list closes when the focus leaves it, and a click outside it

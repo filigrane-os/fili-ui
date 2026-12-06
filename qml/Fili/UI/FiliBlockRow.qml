@@ -19,7 +19,8 @@ Item {
     readonly property bool listy: kind === "bullet" || kind === "number" || kind === "todo"
     readonly property bool boxed: kind === "code" || kind === "callout" || kind === "front"
     readonly property bool selected: editor.blockMode && index >= editor.selFrom && index <= editor.selTo
-    readonly property bool editing: edit.activeFocus
+    // Kept while its context menu has the keyboard: the source and the selection stay under the menu
+    readonly property bool editing: edit.activeFocus || editor.menuRow === index
     readonly property int markerWidth: listy ? 26 : kind === "quote" ? 18 : 0
     // Lists and quotes sit inside the column, their marker before the text
     readonly property int indentPx: (listy ? model.depth * 26 : 0) + markerWidth
@@ -308,7 +309,7 @@ Item {
                         selectByMouse: true
                         selectionColor: row.editor.blockMode ? "transparent" : FiliTheme.selectionText
                         selectedTextColor: row.textColor
-                        persistentSelection: false
+                        persistentSelection: row.editor.menuRow === row.index
                         tabStopDistance: metrics.averageCharacterWidth * 4
                         property bool ready: false
                         property bool updating: false
@@ -358,10 +359,10 @@ Item {
                         cursorShape: Qt.IBeamCursor
                         property int from: 0
                         onPressed: mouse => {
-                            // A click on a link of the rich text opens it: the web and mail in their application, a link to a
+                            // A click on a link of the rich text opens it: the web, mail and a message in their application, a link to a
                             // note ([[name]], or a relative one) through the editor
                             const link = row.editing ? "" : preview.linkAt(mouse.x, mouse.y);
-                            if (/^(https?|mailto|tel):/.test(link)) {
+                            if (/^(https?|mailto|tel|message):/.test(link)) {
                                 Qt.openUrlExternally(link);
                                 return;
                             }
@@ -394,6 +395,17 @@ Item {
                 }
             }
         }
+    }
+
+    // Right click anywhere on the block, its handle included: the context menu (the other buttons go through)
+    MouseArea {
+        visible: !row.properties
+        x: gutter.x
+        width: row.editor.columnX + row.editor.columnWidth - x
+        height: parent.height
+        z: 5
+        acceptedButtons: Qt.RightButton
+        onClicked: mouse => row.editor.openContextMenu(row.index, mapToItem(null, mouse.x, mouse.y))
     }
 
     // ---- Used by the editor --------------------------------------------------------------------------------
