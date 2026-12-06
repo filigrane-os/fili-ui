@@ -46,6 +46,27 @@ pub fn export(markdown: &str, base: Option<&Path>) -> Export {
     }
 }
 
+/// A note as a page to print ([`crate::print::page`]): `title` on top (when given), the same clean content as [`export`]
+/// (nothing private), local pictures embedded, the print stylesheet in place of the mail styles' font and size.
+pub fn print_page(markdown: &str, base: Option<&Path>, title: &str) -> String {
+    let e = export(markdown, base);
+    let mut html = e.html.replacen(
+        "<div style=\"font-family:sans-serif;font-size:14px;line-height:1.5\">",
+        "<div class=\"fili-note\">",
+        1,
+    );
+    for a in &e.attachments {
+        let src = crate::print::data_uri(&a.path).unwrap_or_default();
+        html = html.replace(&format!("\"cid:{}\"", a.cid), &format!("\"{src}\""));
+    }
+    let heading = if title.is_empty() {
+        String::new()
+    } else {
+        format!("<h1>{}</h1>\n", crate::print::escape(title))
+    };
+    crate::print::page(title, &format!("{heading}{html}"), "")
+}
+
 fn options() -> Options<'static> {
     let mut o = Options::default();
     o.extension.strikethrough = true;
@@ -511,6 +532,26 @@ mod tests {
                 "{html}"
             );
         }
+    }
+
+    #[test]
+    fn a_note_prints_with_its_pictures_inside() {
+        let dir = std::env::temp_dir().join(format!("fili-ui-print-note-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("p.png"), b"foo").unwrap();
+        let page = print_page(
+            "---\nsecret: 1\n---\nHello ![](p.png)\n\n- [x] done",
+            Some(&dir),
+            "My <note>",
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(page.contains("<h1>My &lt;note&gt;</h1>"));
+        assert!(page.contains("data:image/png;base64,Zm9v"));
+        assert!(!page.contains("cid:"));
+        assert!(!page.contains("secret"));
+        assert!(page.contains("☑ done"));
+        assert!(page.contains("@page { size: A4"));
+        assert!(!page.contains("font-size:14px"));
     }
 
     #[test]
