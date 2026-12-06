@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.1
+
+- `FiliIcon`: `bar-chart`.
+
 ## 0.23.0
 
 - `fili_ui::print` (new): the shared print stylesheet, `page`, `escape`, `data_uri`, `spool_dir`, `print_html` and
