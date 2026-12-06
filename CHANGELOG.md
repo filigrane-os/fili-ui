@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.0
+
+- `FiliChip`: a value as a coloured pill (the theme's hues, from the text when none is chosen).
+- `FiliOptionPicker`: values chosen among options or created, their colours.
+- `FiliPropertyTypes`: text, number, select, multi-select, status, date, person, files, checkbox, URL, phone, email.
+- `FiliBlockEditor`: with `propertySchema`, properties take these types; their lists show as pills.
+
 ## 0.21.0
 
 - `FiliBlockEditor`: context menu on a right click (cut, copy, paste, formats, links, Turn Into, duplicate, move,

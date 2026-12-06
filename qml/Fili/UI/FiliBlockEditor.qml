@@ -39,6 +39,15 @@ FocusScope {
     signal dayClicked(string day)
     // A mention clicked: "mailto:…" or "tel:…"
     signal personClicked(string link)
+    // The types of the properties and the colours of their values, kept by the application:
+    // {key: {type (FiliPropertyTypes, "" none chosen), options: [{name, color}]}}; null: the front matter says all
+    property var propertySchema: null
+    signal propertyTypeChosen(string key, string type)
+    // An option made or coloured ("" no colour of its own), or forgotten
+    signal optionChanged(string key, string name, string color)
+    signal optionRemoved(string key, string name)
+    // "Add" on a property of type files: answered with addPropertyFiles(prop, urls)
+    signal filesRequested(int prop)
     // The file changed outside while edits were waiting: they were kept in `copy`
     signal conflicted(string copy)
     property var meta: ({ lead: "", no_final_newline: false })
@@ -807,6 +816,48 @@ FocusScope {
             deleteSelection();
         }
     }
+    FiliPropertyTypes { id: propertyTypes }
+    // The values of a select, a status or a list
+    FiliOptionPicker {
+        id: optionPicker
+        onPicked: values => {
+            const t = target;
+            if (t.single)
+                ed.editProperties(t.i, { text: [t.prop, values.length > 0 ? values[0] : ""] });
+            else
+                ed.editProperties(t.i, { items: [t.prop, values] });
+        }
+        onOptionChanged: (name, color) => ed.optionChanged(target.key, name, color)
+        onOptionRemoved: name => ed.optionRemoved(target.key, name)
+    }
+    // Under `at` (window coordinates): the options of property `prop` (its key, its type), `values` chosen now
+    function openOptions(i, prop, key, type, values, at) {
+        const p = ed.mapFromItem(null, at.x, at.y);
+        const known = ((propertySchema || {})[key] || {}).options || [];
+        const options = known.concat(values.filter(v => !known.some(o => o.name === v)).map(v => ({ name: v, color: "" })));
+        const single = type === "select" || type === "status";
+        optionPicker.target = { i: i, prop: prop, key: key, single: single };
+        optionPicker.multi = !single;
+        optionPicker.dot = type === "status";
+        optionPicker.editable = propertySchema !== null;
+        optionPicker.open(p.x, p.y, options, values);
+    }
+    // Files added to a property of type files, as Markdown links
+    function addPropertyFiles(prop, urls) {
+        if (!hasProperties)
+            return;
+        const p = JSON.parse(FiliMarkdown.properties(blocks.get(0).text))[prop];
+        if (!p)
+            return;
+        const links = urls.map(u => {
+            const url = String(u);
+            const name = decodeURIComponent(url.split("/").pop()).replace(/[\[\]]/g, "");
+            return "[" + name + "](" + url.replace(/\(/g, "%28").replace(/\)/g, "%29") + ")";
+        });
+        const had = p.kind === "list" ? p.items : p.value !== "" ? [p.value] : [];
+        editProperties(0, { items: [prop, had.concat(links)] });
+    }
+
     FiliMenu {
         id: contextMenu
         onActivated: id => id.startsWith("type:") ? ed.setPropertyType(id.slice(5)) : ed.runContext(id)
@@ -830,28 +881,45 @@ FocusScope {
     property var typeTarget: null
     function openTypeMenu(i, prop, kind, at) {
         const p = ed.mapFromItem(null, at.x, at.y);
+        const read = JSON.parse(FiliMarkdown.properties(blocks.get(i).text))[prop];
+        const key = read ? read.key : "";
+        // The names Obsidian reads as lists stay lists
+        if (propertySchema !== null && (key === "tags" || key === "aliases"))
+            return;
         typeTarget = { i: i, prop: prop };
         menuTarget = null;
-        const names = [["text", FiliHost.tr("Text")], ["date", FiliHost.tr("Date")], ["list", FiliHost.tr("List")], ["check", FiliHost.tr("Checkbox")]];
-        contextMenu.open(p.x, p.y, names.map(n => ({ id: "type:" + n[0], label: n[1], checked: n[0] === kind })));
+        const chosen = propertySchema === null ? kind : (propertySchema[key] || {}).type || propertyTypes.inferred(kind);
+        const types = propertySchema === null ? propertyTypes.plain : propertyTypes.all;
+        contextMenu.open(p.x, p.y, types.map(t => ({ id: "type:" + t.id, label: t.label, iconName: t.icon, checked: t.id === chosen })));
     }
     // The value follows as far as it can: a list from its commas, a box ticked for "true" or "yes", today for a date
-    function setPropertyType(kind) {
+    function setPropertyType(type) {
         const t = typeTarget;
         if (!t || t.i >= blocks.count)
             return;
         const p = JSON.parse(FiliMarkdown.properties(blocks.get(t.i).text))[t.prop];
-        if (!p || p.kind === kind || p.kind === "raw")
+        if (!p || p.kind === "raw")
             return;
+        const known = propertySchema !== null;
+        const kind = known ? propertyTypes.of(type).yaml : type;
+        if (known)
+            propertyTypeChosen(p.key, type);
         const text = p.kind === "list" ? p.items.join(", ") : p.value;
-        if (kind === "text")
-            editProperties(t.i, { text: [t.prop, text] });
-        else if (kind === "list")
+        if (p.kind === kind)
+            return;
+        if (kind === "text") {
+            // Several values are not joined into one nobody chose: the list stays until one is picked
+            if (!known || p.items.length <= 1 || type === "text")
+                editProperties(t.i, { text: [t.prop, text] });
+        } else if (kind === "list") {
             editProperties(t.i, { items: [t.prop, text.split(",").map(x => x.trim()).filter(x => x !== "")] });
-        else if (kind === "check")
+        } else if (kind === "check") {
             editProperties(t.i, { check: [t.prop, /^(true|yes|1|x)$/i.test(text.trim())] });
-        else
-            editProperties(t.i, { value: [t.prop, /^\d{4}-\d\d-\d\d$/.test(text) ? text : Qt.formatDate(new Date(), "yyyy-MM-dd")] });
+        } else if (/^\d{4}-\d\d-\d\d$/.test(text)) {
+            editProperties(t.i, { value: [t.prop, text] });
+        } else if (!known || text === "") {
+            editProperties(t.i, { value: [t.prop, Qt.formatDate(new Date(), "yyyy-MM-dd")] });
+        }
     }
 
     Keys.onPressed: e => {
