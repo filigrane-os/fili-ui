@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0
+
+- `FiliDivider` (new): a thin line, horizontal or vertical (`vertical: true`), with an optional text in the middle (`text`, given
+  translated by the application: "or", "and"). Without text it is a plain line.
+
 ## 0.20.0
 
 - Theme: colours by what they are (`red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `magenta`) and two more roles
