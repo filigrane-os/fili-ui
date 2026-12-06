@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+- `FiliWindowButton`: a Minimize segment (28 wide) to the left of the Window button, `minimizable: true` by default. Under niri it calls
+  `FiliHost.backend.windowAction("minimize")` (the application runs `fili-window minimize`), elsewhere `showMinimized()`. `WindowGlyph`: `dash`.
+  The control is now 56 wide: anchor to its left edge as before.
+
 ## 0.23.2
 
 - `FiliIcon`: `kanban`.

@@ -44,6 +44,9 @@ Canvas {
             box(2.5, 2.5, 11, 11);
             line(8, 2.5, 8, 13.5);
             break;
+        case "dash":
+            line(3.5, 12, 12.5, 12);
+            break;
         case "minimize":
             box(1.5, 2.5, 13, 11);
             line(4.5, 10.5, 11.5, 10.5);

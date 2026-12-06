@@ -8,7 +8,7 @@ them works with a bare backend.
 |---|---|
 | `FiliTheme`, `FocusRing` and every control | `light`, `accent`, `settingsRev`, `keyNav` (writable), `themeJson()` |
 | Everything with a text of its own (`FiliDialog`, `FiliDebugPanel`, `FiliWindowPanel`…) | `tr(text)`: the application's translation (the text itself when absent) |
-| `FiliWindowPanel` | `windowControl()` (true under niri), `windowState()` (comma separated names), `windowAction(name)` |
+| `FiliWindowButton`, `FiliWindowPanel` | `windowControl()` (true under niri), `windowState()` (comma separated names), `windowAction(name)` (`minimize` too: the application runs `fili-window minimize`) |
 | `FiliLiaButton` | `askLia()` |
 | `FiliSidebarState` | `uiState(key)`, `setUiState(key, value)` (key `side_folded`: "1" folded, "0" unfolded, absent: the width decides) |
 | `FiliDebugPanel` | `logs(since)` → `{seq, entries: [[level, text], …]}`, `logFile()`, `clearLogs()`, `openPath(path)`, `copyText(text)`, `reportProblem(text)`, `uiState(key)`, `setUiState(key, value)` |
