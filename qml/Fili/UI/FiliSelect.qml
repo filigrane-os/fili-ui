@@ -13,6 +13,8 @@ Rectangle {
     signal picked(var value)
 
     property bool opened: false
+    // Focus going elsewhere (a click on a field, Tab) closes the list
+    onActiveFocusChanged: if (!activeFocus) opened = false
     property int cursor: -1
     property point origin: Qt.point(0, 0)
     readonly property int currentIndex: model.findIndex(m => String(m.value) === String(current))
@@ -41,7 +43,7 @@ Rectangle {
     }
 
     implicitWidth: Math.max(120, label.implicitWidth + 3 * FiliTheme.space2 + 12)
-    implicitHeight: 26
+    implicitHeight: 34 // the height of FiliTextField, so a field and a select side by side line up
     radius: FiliTheme.radiusControl
     color: area.containsMouse || opened ? FiliTheme.surfaceHover : FiliTheme.surface
     border.width: FiliTheme.borderWidth
@@ -94,6 +96,8 @@ Rectangle {
     Item {
         id: pop
         visible: sel.opened
+        // A dialog disables its siblings while it is open: the list must keep catching clicks
+        readonly property bool keepsEnabled: true
         parent: sel.Window.window ? sel.Window.window.contentItem : sel
         anchors.fill: parent
         z: 1000

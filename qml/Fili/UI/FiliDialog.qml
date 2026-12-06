@@ -41,7 +41,7 @@ Rectangle {
             const sib = parent ? parent.children : [];
             for (let i = 0; i < sib.length; ++i) {
                 const c = sib[i];
-                if (c !== dlg && !c.isFiliDialog && c.enabled) {
+                if (c !== dlg && !c.isFiliDialog && !c.keepsEnabled && c.enabled) {
                     c.enabled = false;
                     off.push(c);
                 }
