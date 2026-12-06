@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0
+
+- `fili_ui::print` (new): the shared print stylesheet, `page`, `escape`, `data_uri`, `spool_dir`, `print_html` and
+  `print_file`, which hand a page to `fili-print`. Fonts are read from the page folder (a `fili-jost.ttf` link is set).
+- `markdown::export::print_page`: a Markdown document as a printable page.
+
 ## 0.22.0
 
 - `FiliChip`: a value as a coloured pill (the theme's hues, from the text when none is chosen).

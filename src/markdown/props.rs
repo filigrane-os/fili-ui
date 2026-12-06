@@ -155,7 +155,11 @@ fn read_one(lines: &[&str]) -> Prop {
     } else {
         // A quoted date is text, as Obsidian reads it
         let date = is_date(rest);
-        (if date { "date" } else { "text" }, unquote(rest), Vec::new())
+        (
+            if date { "date" } else { "text" },
+            unquote(rest),
+            Vec::new(),
+        )
     };
     p.key = key.to_string();
     p.kind = kind.to_string();

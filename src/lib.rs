@@ -4,11 +4,13 @@
 //!   it to the crates that depend on this one.
 //! - [`theme`] reads the theme files (`themes/filigrane.toml`, the theme in use, the user's files). It is plain Rust:
 //!   `default-features = false` builds it alone, without Qt (`fili-theme`).
+//! - [`print`] builds the pages the applications print and hands them to `fili-print` (plain Rust).
 //! - With the feature `editor`, the module has `FiliBlockEditor` too, and [`markdown`] is the model it edits.
 #[cfg(feature = "editor")]
 mod editor;
 #[cfg(feature = "editor")]
 pub mod markdown;
+pub mod print;
 pub mod theme;
 
 /// Registers the Rust side of the editor (`FiliMarkdown`): an application calls it once, before loading its QML.

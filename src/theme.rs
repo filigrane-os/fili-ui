@@ -54,7 +54,13 @@ fn strip_comment(line: &str) -> &str {
 fn parse_value(v: &str) -> Val {
     let v = v.trim();
     if let Some(inner) = v.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
-        Val::List(inner.split(',').map(|x| x.trim().trim_matches('"').trim().to_string()).filter(|x| !x.is_empty()).collect())
+        Val::List(
+            inner
+                .split(',')
+                .map(|x| x.trim().trim_matches('"').trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect(),
+        )
     } else {
         Val::Str(v.trim_matches('"').trim().to_string())
     }
@@ -77,7 +83,9 @@ pub fn parse_sections(text: &str) -> Sections {
                 v.push(' ');
                 v.push_str(strip_comment(next).trim());
             }
-            out.entry(section.clone()).or_default().insert(k.trim().to_string(), parse_value(&v));
+            out.entry(section.clone())
+                .or_default()
+                .insert(k.trim().to_string(), parse_value(&v));
         }
     }
     out
@@ -125,7 +133,7 @@ pub const KEYS: &[(&str, Kind)] = &[
     ("cyan", Kind::Color),
     ("blue", Kind::Color),
     ("magenta", Kind::Color),
-    ("accent", Kind::Color),        // optional: without a value, the accent follows `fili-theme accent`
+    ("accent", Kind::Color), // optional: without a value, the accent follows `fili-theme accent`
     ("accent_bright", Kind::Color), // optional
     ("font", Kind::Str),
     ("mono", Kind::Str),
@@ -158,14 +166,27 @@ pub const KEYS: &[(&str, Kind)] = &[
 ];
 
 /// The colour keys named after what they are
-pub const HUES: &[&str] = &["red", "orange", "yellow", "green", "cyan", "blue", "magenta"];
+pub const HUES: &[&str] = &[
+    "red", "orange", "yellow", "green", "cyan", "blue", "magenta",
+];
 
 /// The keys that say what a colour is for: their value may be the name of a hue (`danger = "red"`)
-pub const ROLES: &[&str] = &["accent", "accent_bright", "secondary", "info", "success", "warning", "danger"];
+pub const ROLES: &[&str] = &[
+    "accent",
+    "accent_bright",
+    "secondary",
+    "info",
+    "success",
+    "warning",
+    "danger",
+];
 
 /// Place of a hue in the 16 ANSI colours of a terminal palette (orange has none)
 fn ansi_index(hue: &str) -> Option<usize> {
-    ["red", "green", "yellow", "blue", "magenta", "cyan"].iter().position(|h| *h == hue).map(|i| i + 1)
+    ["red", "green", "yellow", "blue", "magenta", "cyan"]
+        .iter()
+        .position(|h| *h == hue)
+        .map(|i| i + 1)
 }
 
 fn valid_value(key: &str, kind: Kind, s: &str) -> bool {
@@ -203,7 +224,8 @@ pub fn is_look(key: &str) -> bool {
 }
 
 pub fn valid_color(s: &str) -> bool {
-    s.strip_prefix('#').is_some_and(|h| matches!(h.len(), 3 | 6 | 8) && h.chars().all(|c| c.is_ascii_hexdigit()))
+    s.strip_prefix('#')
+        .is_some_and(|h| matches!(h.len(), 3 | 6 | 8) && h.chars().all(|c| c.is_ascii_hexdigit()))
 }
 
 fn valid(kind: Kind, s: &str) -> bool {
@@ -232,7 +254,10 @@ fn home() -> String {
 
 /// `~/.config/filigrane`
 pub fn config_dir() -> PathBuf {
-    let dir = env::var("XDG_CONFIG_HOME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/.config", home()));
+    let dir = env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}/.config", home()));
     PathBuf::from(dir).join("filigrane")
 }
 
@@ -253,21 +278,44 @@ pub fn user_themes_dir() -> PathBuf {
 
 /// Folders searched for a theme, the first one winning: the user's, then the distribution's
 pub fn theme_dirs() -> Vec<PathBuf> {
-    let data = env::var("XDG_DATA_HOME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/.local/share", home()));
-    let mut dirs = vec![user_themes_dir(), PathBuf::from(data).join("filigrane/themes")];
-    let system = env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    dirs.extend(system.split(':').filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join("filigrane/themes")));
+    let data = env::var("XDG_DATA_HOME")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("{}/.local/share", home()));
+    let mut dirs = vec![
+        user_themes_dir(),
+        PathBuf::from(data).join("filigrane/themes"),
+    ];
+    let system = env::var("XDG_DATA_DIRS")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    dirs.extend(
+        system
+            .split(':')
+            .filter(|d| !d.is_empty())
+            .map(|d| PathBuf::from(d).join("filigrane/themes")),
+    );
     dirs
 }
 
 /// A theme id is a plain name: letters, digits, `-` and `_` (no path)
 pub fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// The file of the theme `id` in `dir`: `<id>.toml`, or `<id>/theme.toml` (a theme that ships a wallpaper)
 fn file_in(dir: &Path, id: &str) -> Option<PathBuf> {
-    [dir.join(format!("{id}.toml")), dir.join(id).join("theme.toml")].into_iter().find(|p| p.is_file())
+    [
+        dir.join(format!("{id}.toml")),
+        dir.join(id).join("theme.toml"),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
 }
 
 /// The file of the theme `id` in the theme folders; None for an unknown theme (or for `filigrane` when no folder has
@@ -376,7 +424,9 @@ impl Layers {
             if !on {
                 continue;
             }
-            found = get_str(s, sec, key).filter(|v| valid_value(key, kind, v)).map(str::to_string);
+            found = get_str(s, sec, key)
+                .filter(|v| valid_value(key, kind, v))
+                .map(str::to_string);
             // A theme that gives a terminal palette but does not name its colours: the palette's, before the reference's
             if found.is_none() && i == 5 && self.base_draws(mode) {
                 found = self.palette_colour(mode, key);
@@ -386,7 +436,9 @@ impl Layers {
             }
         }
         match found {
-            Some(name) if kind == Kind::Color && HUES.contains(&name.as_str()) => self.value(mode, &name, Kind::Color),
+            Some(name) if kind == Kind::Color && HUES.contains(&name.as_str()) => {
+                self.value(mode, &name, Kind::Color)
+            }
             v => v,
         }
     }
@@ -408,17 +460,19 @@ impl Layers {
         let add = |s: &Sections, out: &mut BTreeMap<String, Vec<String>>| {
             for (name, v) in s.get("theme.accents").into_iter().flatten() {
                 if let Val::List(l) = v
-                    && valid_tones(l) {
-                        out.insert(name.clone(), l.clone());
-                    }
+                    && valid_tones(l)
+                {
+                    out.insert(name.clone(), l.clone());
+                }
             }
         };
         add(&self.defaults, &mut out);
         add(&self.base, &mut out);
         if let Some(name) = get_str(&self.base, "meta", "accent")
-            && let Some(t) = out.get(name).cloned() {
-                out.insert("default".into(), t);
-            }
+            && let Some(t) = out.get(name).cloned()
+        {
+            out.insert("default".into(), t);
+        }
         add(&self.global, &mut out);
         add(&self.app, &mut out);
         out
@@ -437,15 +491,21 @@ impl Layers {
         // Aéroport's former place, [theme.<mode>] palette, still counts in each layer
         let old = format!("theme.{mode}");
         if let Some(p) = layers.iter().find_map(|s| {
-            [section.as_str(), old.as_str()].iter().find_map(|sec| match get(s, sec, "palette") {
-                Some(Val::List(l)) if valid_palette(l) => Some(l.clone()),
-                _ => None,
-            })
+            [section.as_str(), old.as_str()]
+                .iter()
+                .find_map(|sec| match get(s, sec, "palette") {
+                    Some(Val::List(l)) if valid_palette(l) => Some(l.clone()),
+                    _ => None,
+                })
         }) {
             out.insert("palette".into(), Val::List(p));
         }
         for (key, kind) in TERMINAL_KEYS {
-            if let Some(v) = layers.iter().filter_map(|s| get_str(s, &section, key)).find(|v| valid(*kind, v)) {
+            if let Some(v) = layers
+                .iter()
+                .filter_map(|s| get_str(s, &section, key))
+                .find(|v| valid(*kind, v))
+            {
                 out.insert(key.to_string(), Val::Str(v.to_string()));
             }
         }
@@ -479,9 +539,15 @@ impl Layers {
 
     /// Display name of the theme in use
     pub fn base_name(&self) -> String {
-        get_str(&self.base, "meta", "name").map(str::to_string).unwrap_or_else(|| {
-            if self.base_id == DEFAULT_ID { "Filigrane".into() } else { self.base_id.clone() }
-        })
+        get_str(&self.base, "meta", "name")
+            .map(str::to_string)
+            .unwrap_or_else(|| {
+                if self.base_id == DEFAULT_ID {
+                    "Filigrane".into()
+                } else {
+                    self.base_id.clone()
+                }
+            })
     }
 
     /// Every token of `mode`, merged, plus the accent of the user (`accent`: a name of [`Layers::accents`]) resolved
@@ -497,8 +563,10 @@ impl Layers {
         let tones = accents.get(accent).or_else(|| accents.get("default"));
         let light = mode == "light";
         if let Some(t) = tones {
-            out.entry("accent".into()).or_insert_with(|| t[if light { 2 } else { 0 }].clone());
-            out.entry("accent_bright".into()).or_insert_with(|| t[if light { 3 } else { 1 }].clone());
+            out.entry("accent".into())
+                .or_insert_with(|| t[if light { 2 } else { 0 }].clone());
+            out.entry("accent_bright".into())
+                .or_insert_with(|| t[if light { 3 } else { 1 }].clone());
         }
         out
     }
@@ -511,7 +579,9 @@ impl Layers {
             out.push_str(&format!("{}:{{", json_str(mode)));
             let mut first = true;
             for (key, kind) in KEYS {
-                let Some(v) = self.value(mode, key, *kind) else { continue };
+                let Some(v) = self.value(mode, key, *kind) else {
+                    continue;
+                };
                 if !first {
                     out.push(',');
                 }
@@ -523,7 +593,14 @@ impl Layers {
             out.push_str("},");
         }
         out.push_str("\"accents\":{");
-        out.push_str(&self.accents().iter().map(|(n, l)| format!("{}:{}", json_str(n), json_list(l))).collect::<Vec<_>>().join(","));
+        out.push_str(
+            &self
+                .accents()
+                .iter()
+                .map(|(n, l)| format!("{}:{}", json_str(n), json_list(l)))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
         out.push_str("},\"terminal\":{");
         let terms: Vec<String> = MODES
             .iter()
@@ -544,7 +621,14 @@ impl Layers {
             .collect();
         out.push_str(&terms.join(","));
         out.push_str("},\"niri\":{");
-        out.push_str(&self.niri().iter().map(|(k, v)| format!("{}:{v}", json_str(k))).collect::<Vec<_>>().join(","));
+        out.push_str(
+            &self
+                .niri()
+                .iter()
+                .map(|(k, v)| format!("{}:{v}", json_str(k)))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
         out.push_str("},\"meta\":{");
         out.push_str(&format!(
             "\"id\":{},\"name\":{},\"found\":{}",
@@ -609,7 +693,9 @@ pub fn window_layers(key: &str, global: &str, app: &str, args: &[String]) -> boo
         Some("false") => Some(false),
         _ => None,
     };
-    flag.or_else(|| pick(app)).or_else(|| pick(global)).unwrap_or(true)
+    flag.or_else(|| pick(app))
+        .or_else(|| pick(global))
+        .unwrap_or(true)
 }
 
 /// [`window_layers`] on the files of `app_id`
@@ -637,8 +723,13 @@ fn info(id: &str, text: &str, path: Option<PathBuf>, user: bool) -> Info {
     let l = Layers::from_texts("", "", text);
     Info {
         id: id.to_string(),
-        name: get_str(&s, "meta", "name").filter(|n| !n.is_empty()).unwrap_or(id).to_string(),
-        description: get_str(&s, "meta", "description").unwrap_or_default().to_string(),
+        name: get_str(&s, "meta", "name")
+            .filter(|n| !n.is_empty())
+            .unwrap_or(id)
+            .to_string(),
+        description: get_str(&s, "meta", "description")
+            .unwrap_or_default()
+            .to_string(),
         modes: l.base_modes(),
         path,
         user,
@@ -650,23 +741,38 @@ pub fn list() -> Vec<Info> {
     let user_dir = user_themes_dir();
     let mut out: BTreeMap<String, Info> = BTreeMap::new();
     for dir in theme_dirs() {
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for e in entries.flatten() {
             let p = e.path();
             let (id, file) = if p.is_dir() {
-                (e.file_name().to_string_lossy().to_string(), p.join("theme.toml"))
+                (
+                    e.file_name().to_string_lossy().to_string(),
+                    p.join("theme.toml"),
+                )
             } else if p.extension().is_some_and(|x| x == "toml") {
-                (p.file_stem().unwrap_or_default().to_string_lossy().to_string(), p.clone())
+                (
+                    p.file_stem()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .to_string(),
+                    p.clone(),
+                )
             } else {
                 continue;
             };
             if !valid_id(&id) || !file.is_file() || out.contains_key(&id) {
                 continue;
             }
-            out.insert(id.clone(), info(&id, &read(&file), Some(file), dir == user_dir));
+            out.insert(
+                id.clone(),
+                info(&id, &read(&file), Some(file), dir == user_dir),
+            );
         }
     }
-    out.entry(DEFAULT_ID.into()).or_insert_with(|| info(DEFAULT_ID, DEFAULT_THEME, None, false));
+    out.entry(DEFAULT_ID.into())
+        .or_insert_with(|| info(DEFAULT_ID, DEFAULT_THEME, None, false));
     out.into_values().collect()
 }
 
@@ -687,37 +793,70 @@ fn rgb(c: &str) -> Option<(f64, f64, f64)> {
         8 => h[2..].to_string(),
         _ => return None,
     };
-    let n = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok().map(|v| v as f64 / 255.0);
+    let n = |i: usize| {
+        u8::from_str_radix(&h[i..i + 2], 16)
+            .ok()
+            .map(|v| v as f64 / 255.0)
+    };
     Some((n(0)?, n(2)?, n(4)?))
 }
 
 fn luminance((r, g, b): (f64, f64, f64)) -> f64 {
-    let lin = |c: f64| if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) };
+    let lin = |c: f64| {
+        if c <= 0.03928 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
     0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 }
 
 /// WCAG contrast ratio of two colours (1 to 21); the alpha of `#aarrggbb` is ignored
 pub fn contrast(a: &str, b: &str) -> f64 {
-    let (Some(a), Some(b)) = (rgb(a), rgb(b)) else { return 1.0 };
+    let (Some(a), Some(b)) = (rgb(a), rgb(b)) else {
+        return 1.0;
+    };
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
 /// `top` with opacity `alpha` over `under`, as `#rrggbb`
 fn over(top: &str, alpha: f64, under: &str) -> String {
-    let (Some(t), Some(u)) = (rgb(top), rgb(under)) else { return under.to_string() };
+    let (Some(t), Some(u)) = (rgb(top), rgb(under)) else {
+        return under.to_string();
+    };
     let mix = |t: f64, u: f64| ((t * alpha + u * (1.0 - alpha)) * 255.0).round() as u8;
-    format!("#{:02x}{:02x}{:02x}", mix(t.0, u.0), mix(t.1, u.1), mix(t.2, u.2))
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        mix(t.0, u.0),
+        mix(t.1, u.1),
+        mix(t.2, u.2)
+    )
 }
 
-const SECTIONS: &[&str] =
-    &["meta", "theme", "theme.dark", "theme.light", "theme.accents", "terminal.dark", "terminal.light", "niri", "wallpaper"];
+const SECTIONS: &[&str] = &[
+    "meta",
+    "theme",
+    "theme.dark",
+    "theme.light",
+    "theme.accents",
+    "terminal.dark",
+    "terminal.light",
+    "niri",
+    "wallpaper",
+];
 
 /// Validate a theme file: syntax, known sections and keys, value formats, contrast (WCAG AA) of each mode it draws,
 /// wallpaper. `dir` is the folder of the theme (for the wallpaper); None skips that check.
 pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
     let mut issues = Vec::new();
-    let mut err = |m: String| issues.push(Issue { error: true, message: m });
+    let mut err = |m: String| {
+        issues.push(Issue {
+            error: true,
+            message: m,
+        })
+    };
     for (n, line) in text.lines().enumerate() {
         let l = strip_comment(line).trim();
         if l.is_empty() {
@@ -728,7 +867,8 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
             if !SECTIONS.contains(&section) {
                 err(format!("line {}: unknown section [{section}]", n + 1));
             }
-        } else if !l.contains('=') && !l.ends_with(']') && !l.ends_with(',') && !l.starts_with('"') {
+        } else if !l.contains('=') && !l.ends_with(']') && !l.ends_with(',') && !l.starts_with('"')
+        {
             err(format!("line {}: not `key = value`", n + 1));
         }
     }
@@ -743,28 +883,36 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
                 "meta" => match key.as_str() {
                     "name" | "description" | "author" => {}
                     "modes" => match v {
-                        Val::List(l) if !l.is_empty() && l.iter().all(|m| MODES.contains(&m.as_str())) => {}
+                        Val::List(l)
+                            if !l.is_empty() && l.iter().all(|m| MODES.contains(&m.as_str())) => {}
                         _ => err(format!("{at}: a list of \"dark\" and \"light\"")),
                     },
                     "accent" => {}
                     _ => warnings.push(format!("{at}: unknown key (ignored)")),
                 },
-                "theme" | "theme.dark" | "theme.light" => match KEYS.iter().find(|(k, _)| k == key) {
-                    None if key == "base" && sec == "theme" => err(format!("{at}: a theme cannot name another theme")),
-                    None if key == "palette" && sec != "theme" => {
-                        warnings.push(format!("{at}: put the palette in [terminal.{}]", &sec[6..]))
-                    }
-                    None => warnings.push(format!("{at}: unknown key (ignored)")),
-                    Some(_) if !is_look(key) => warnings.push(format!("{at}: layout key, a theme cannot change it (ignored)")),
-                    Some((_, kind)) => {
-                        if !valid_value(key, *kind, text_val) {
-                            err(format!("{at}: invalid value {text_val:?}"));
+                "theme" | "theme.dark" | "theme.light" => {
+                    match KEYS.iter().find(|(k, _)| k == key) {
+                        None if key == "base" && sec == "theme" => {
+                            err(format!("{at}: a theme cannot name another theme"))
+                        }
+                        None if key == "palette" && sec != "theme" => warnings
+                            .push(format!("{at}: put the palette in [terminal.{}]", &sec[6..])),
+                        None => warnings.push(format!("{at}: unknown key (ignored)")),
+                        Some(_) if !is_look(key) => warnings.push(format!(
+                            "{at}: layout key, a theme cannot change it (ignored)"
+                        )),
+                        Some((_, kind)) => {
+                            if !valid_value(key, *kind, text_val) {
+                                err(format!("{at}: invalid value {text_val:?}"));
+                            }
                         }
                     }
-                },
+                }
                 "theme.accents" => match v {
                     Val::List(l) if valid_tones(l) => {}
-                    _ => err(format!("{at}: four colours [dark, dark bright, light, light bright]")),
+                    _ => err(format!(
+                        "{at}: four colours [dark, dark bright, light, light bright]"
+                    )),
                 },
                 "terminal.dark" | "terminal.light" => match (key.as_str(), v) {
                     ("palette", Val::List(l)) if valid_palette(l) => {}
@@ -777,7 +925,10 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
                 },
                 "niri" => {
                     if !NIRI_KEYS.contains(&key.as_str()) {
-                        warnings.push(format!("{at}: unknown key (ignored; allowed: {})", NIRI_KEYS.join(", ")));
+                        warnings.push(format!(
+                            "{at}: unknown key (ignored; allowed: {})",
+                            NIRI_KEYS.join(", ")
+                        ));
                     } else if !text_val.parse::<u32>().is_ok_and(|n| n <= 64) {
                         err(format!("{at}: an integer from 0 to 64"));
                     }
@@ -801,15 +952,18 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
     }
     let layers = Layers::from_texts("", "", text);
     if let Some(a) = get_str(&s, "meta", "accent")
-        && !layers.accents().contains_key(a) {
-            err(format!("[meta] accent: unknown accent {a:?}"));
-        }
+        && !layers.accents().contains_key(a)
+    {
+        err(format!("[meta] accent: unknown accent {a:?}"));
+    }
     for mode in layers.base_modes() {
         let declares_background = ["theme", &format!("theme.{mode}")]
             .iter()
             .any(|sec| get_str(&s, sec, "background").is_some());
         if !declares_background && get(&s, "meta", "modes").is_some() {
-            err(format!("mode {mode}: declared in [meta] modes but defines no background"));
+            err(format!(
+                "mode {mode}: declared in [meta] modes but defines no background"
+            ));
         }
         let v = layers.resolve(&mode, "default");
         let c = |k: &str| v.get(k).cloned().unwrap_or_default();
@@ -818,7 +972,12 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
         let pairs: [(&str, String, String, f64); 8] = [
             ("text on background", text_c.clone(), bg.clone(), 4.5),
             ("text on surface", text_c.clone(), c("surface"), 4.5),
-            ("secondary text on background", c("text_secondary"), bg.clone(), 4.5),
+            (
+                "secondary text on background",
+                c("text_secondary"),
+                bg.clone(),
+                4.5,
+            ),
             ("text on a selected row", text_c.clone(), selected, 4.5),
             ("text on the accent", bg.clone(), c("accent"), 4.5),
             ("accent on background", c("accent"), bg.clone(), 3.0),
@@ -828,12 +987,17 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
         for (what, a, b, min) in pairs {
             let r = contrast(&a, &b);
             if r + 1e-9 < min {
-                err(format!("{mode}: {what} {a} / {b} has a contrast of {r:.2}:1, below {min}:1"));
+                err(format!(
+                    "{mode}: {what} {a} / {b} has a contrast of {r:.2}:1, below {min}:1"
+                ));
             }
         }
     }
     for w in warnings {
-        issues.push(Issue { error: false, message: w });
+        issues.push(Issue {
+            error: false,
+            message: w,
+        });
     }
     issues
 }
@@ -855,7 +1019,10 @@ pub fn json_str(s: &str) -> String {
 }
 
 fn json_list(l: &[String]) -> String {
-    format!("[{}]", l.iter().map(|c| json_str(c)).collect::<Vec<_>>().join(","))
+    format!(
+        "[{}]",
+        l.iter().map(|c| json_str(c)).collect::<Vec<_>>().join(",")
+    )
 }
 
 #[cfg(test)]
@@ -865,7 +1032,10 @@ mod tests {
     #[test]
     fn a_role_may_name_a_hue_and_hues_follow_the_palette_of_the_theme() {
         let palette: Vec<String> = (0..16).map(|i| format!("\"#0000{i:02x}\"")).collect();
-        let base = format!("[theme.dark]\ndanger = \"orange\"\norange = \"#aa5500\"\n[terminal.dark]\npalette = [{}]\n", palette.join(", "));
+        let base = format!(
+            "[theme.dark]\ndanger = \"orange\"\norange = \"#aa5500\"\n[terminal.dark]\npalette = [{}]\n",
+            palette.join(", ")
+        );
         let l = Layers::from_texts("", "", &base);
         assert_eq!(mode_value(&l, "dark", "danger"), "#aa5500");
         assert_eq!(mode_value(&l, "dark", "red"), "#000001");
@@ -875,25 +1045,45 @@ mod tests {
         // A user's own hue wins, and the roles that name it follow
         let l = Layers::from_texts("", "[theme]\norange = \"#123456\"\n", &base);
         assert_eq!(mode_value(&l, "dark", "danger"), "#123456");
-        assert!(check("[theme.dark]\nwarning = \"orange\"\n", None).iter().all(|i| !i.error));
-        assert!(check("[theme.dark]\nbackground = \"orange\"\n", None).iter().any(|i| i.error));
+        assert!(
+            check("[theme.dark]\nwarning = \"orange\"\n", None)
+                .iter()
+                .all(|i| !i.error)
+        );
+        assert!(
+            check("[theme.dark]\nbackground = \"orange\"\n", None)
+                .iter()
+                .any(|i| i.error)
+        );
     }
 
     fn mode_value(l: &Layers, mode: &str, key: &str) -> String {
-        l.resolve(mode, "default").get(key).cloned().unwrap_or_default()
+        l.resolve(mode, "default")
+            .get(key)
+            .cloned()
+            .unwrap_or_default()
     }
 
     #[test]
     fn the_reference_theme_is_complete_and_valid() {
         let l = Layers::from_texts("", "", "");
         for mode in MODES {
-            for (key, _) in KEYS.iter().filter(|(k, _)| !matches!(*k, "accent" | "accent_bright")) {
-                assert!(l.value(mode, key, Kind::Str).is_some(), "{mode}: {key} missing from themes/filigrane.toml");
+            for (key, _) in KEYS
+                .iter()
+                .filter(|(k, _)| !matches!(*k, "accent" | "accent_bright"))
+            {
+                assert!(
+                    l.value(mode, key, Kind::Str).is_some(),
+                    "{mode}: {key} missing from themes/filigrane.toml"
+                );
             }
             assert!(l.terminal(mode).contains_key("palette"));
         }
         // It carries the layout keys (the defaults of every application): only warnings for those
-        let errors: Vec<Issue> = check(DEFAULT_THEME, None).into_iter().filter(|i| i.error).collect();
+        let errors: Vec<Issue> = check(DEFAULT_THEME, None)
+            .into_iter()
+            .filter(|i| i.error)
+            .collect();
         assert!(errors.is_empty(), "{errors:?}");
     }
 
@@ -903,18 +1093,32 @@ mod tests {
         let global = "[theme]\nradius_control = 8\n";
         let app = "[theme.dark]\nradius_control = 2\n";
         let l = Layers::from_texts(app, global, base);
-        assert_eq!(mode_value(&l, "dark", "radius_control"), "2", "the app wins");
-        assert_eq!(mode_value(&l, "light", "radius_control"), "8", "then the user's global file");
+        assert_eq!(
+            mode_value(&l, "dark", "radius_control"),
+            "2",
+            "the app wins"
+        );
+        assert_eq!(
+            mode_value(&l, "light", "radius_control"),
+            "8",
+            "then the user's global file"
+        );
         assert_eq!(mode_value(&l, "dark", "font"), "Inter", "then the theme");
         assert_eq!(mode_value(&l, "dark", "background"), "#000000");
-        assert_eq!(mode_value(&l, "light", "background"), "#f3f1ec", "then the reference");
+        assert_eq!(
+            mode_value(&l, "light", "background"),
+            "#f3f1ec",
+            "then the reference"
+        );
     }
 
     #[test]
     fn the_users_tweaks_survive_a_change_of_theme() {
         let global = "[theme]\nbase = \"a\"\nsize = 15\n";
         let a = Layers::from_texts("", global, "[theme]\nsize = 13\nfont = \"A\"\n");
-        let b = a.clone().with_base("b", "[theme]\nsize = 12\nfont = \"B\"\n");
+        let b = a
+            .clone()
+            .with_base("b", "[theme]\nsize = 12\nfont = \"B\"\n");
         assert_eq!(mode_value(&a, "dark", "size"), "15");
         assert_eq!(mode_value(&b, "dark", "size"), "15");
         assert_eq!(mode_value(&b, "dark", "font"), "B");
@@ -922,24 +1126,40 @@ mod tests {
 
     #[test]
     fn a_theme_cannot_change_the_layout() {
-        let l = Layers::from_texts("", "", "[theme]\ntoolbar_height = 60\nspace_2 = 3\nicons = \"X\"\n");
+        let l = Layers::from_texts(
+            "",
+            "",
+            "[theme]\ntoolbar_height = 60\nspace_2 = 3\nicons = \"X\"\n",
+        );
         assert_eq!(mode_value(&l, "dark", "toolbar_height"), "44");
         assert_eq!(mode_value(&l, "dark", "space_2"), "8");
         assert_eq!(mode_value(&l, "dark", "icons"), "Fili Icons");
         let user = Layers::from_texts("", "[theme]\ntoolbar_height = 60\n", "");
-        assert_eq!(mode_value(&user, "dark", "toolbar_height"), "60", "the user still can");
+        assert_eq!(
+            mode_value(&user, "dark", "toolbar_height"),
+            "60",
+            "the user still can"
+        );
     }
 
     #[test]
     fn a_mode_the_theme_does_not_draw_falls_back_to_the_reference() {
-        let l = Layers::from_texts("", "", "[meta]\nmodes = [\"dark\"]\n[theme]\nbackground = \"#000000\"\n");
+        let l = Layers::from_texts(
+            "",
+            "",
+            "[meta]\nmodes = [\"dark\"]\n[theme]\nbackground = \"#000000\"\n",
+        );
         assert_eq!(mode_value(&l, "dark", "background"), "#000000");
         assert_eq!(mode_value(&l, "light", "background"), "#f3f1ec");
     }
 
     #[test]
     fn invalid_values_fall_through() {
-        let l = Layers::from_texts("[theme]\nsize = big\n", "[theme.dark]\nbackground = \"red\"\n", "[theme]\nsize = 15\n");
+        let l = Layers::from_texts(
+            "[theme]\nsize = big\n",
+            "[theme.dark]\nbackground = \"red\"\n",
+            "[theme]\nsize = 15\n",
+        );
         assert_eq!(mode_value(&l, "dark", "size"), "15");
         assert_eq!(mode_value(&l, "dark", "background"), "#1c222b");
     }
@@ -948,26 +1168,49 @@ mod tests {
     fn the_theme_accent_becomes_the_default_one() {
         let l = Layers::from_texts("", "", "[meta]\naccent = \"sauge\"\n");
         assert_eq!(mode_value(&l, "dark", "accent"), "#a3bfa8");
-        assert_eq!(l.resolve("light", "cendre")["accent"], "#9a4f55", "a chosen accent wins");
-        let fixed = Layers::from_texts("", "[theme.dark]\naccent = \"#123456\"\n", "[meta]\naccent = \"sauge\"\n");
+        assert_eq!(
+            l.resolve("light", "cendre")["accent"],
+            "#9a4f55",
+            "a chosen accent wins"
+        );
+        let fixed = Layers::from_texts(
+            "",
+            "[theme.dark]\naccent = \"#123456\"\n",
+            "[meta]\naccent = \"sauge\"\n",
+        );
         assert_eq!(mode_value(&fixed, "dark", "accent"), "#123456");
     }
 
     #[test]
     fn json_keeps_the_shape_the_kit_reads() {
         let json = Layers::from_texts("[theme]\nsize = 16\n", "", "").json();
-        assert!(json.starts_with("{\"dark\":{\"background\":\"#1c222b\""), "{json}");
+        assert!(
+            json.starts_with("{\"dark\":{\"background\":\"#1c222b\""),
+            "{json}"
+        );
         assert!(json.contains("\"size\":16"));
         assert!(json.contains("\"light\":{") && json.contains("\"accents\":{\"ardoise\":["));
         assert!(json.contains("\"terminal\":{\"dark\":{"));
         assert!(json.contains("\"niri\":{\"border_width\":4,\"focus_ring_width\":1,\"gaps\":16}"));
-        assert!(json.contains("\"meta\":{\"id\":\"filigrane\",\"name\":\"Filigrane\",\"found\":true}"));
+        assert!(
+            json.contains("\"meta\":{\"id\":\"filigrane\",\"name\":\"Filigrane\",\"found\":true}")
+        );
     }
 
     #[test]
     fn multiline_arrays_are_read() {
-        let s = parse_sections("[theme.accents]\nx = [\"#000000\",\n  \"#111111\", # c\n \"#222222\", \"#333333\"]\n");
-        assert_eq!(get(&s, "theme.accents", "x"), Some(&Val::List(vec!["#000000".into(), "#111111".into(), "#222222".into(), "#333333".into()])));
+        let s = parse_sections(
+            "[theme.accents]\nx = [\"#000000\",\n  \"#111111\", # c\n \"#222222\", \"#333333\"]\n",
+        );
+        assert_eq!(
+            get(&s, "theme.accents", "x"),
+            Some(&Val::List(vec![
+                "#000000".into(),
+                "#111111".into(),
+                "#222222".into(),
+                "#333333".into()
+            ]))
+        );
     }
 
     #[test]
@@ -975,21 +1218,50 @@ mod tests {
         let bad = "[meta]\nmodes = [\"dark\"]\n[theme.dark]\nbackground = \"#1c222b\"\ntext = \"#2a2f36\"\nfoo = 1\n[bar]\n";
         let issues = check(bad, None);
         let msgs: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();
-        assert!(msgs.iter().any(|m| m.contains("text on background")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("unknown section [bar]")), "{msgs:?}");
+        assert!(
+            msgs.iter().any(|m| m.contains("text on background")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("unknown section [bar]")),
+            "{msgs:?}"
+        );
         assert!(issues.iter().any(|i| !i.error && i.message.contains("foo")));
-        let no_bg = check("[meta]\nmodes = [\"light\"]\n[theme.light]\ntext = \"#000000\"\n", None);
-        assert!(no_bg.iter().any(|i| i.message.contains("defines no background")), "{no_bg:?}");
+        let no_bg = check(
+            "[meta]\nmodes = [\"light\"]\n[theme.light]\ntext = \"#000000\"\n",
+            None,
+        );
+        assert!(
+            no_bg
+                .iter()
+                .any(|i| i.message.contains("defines no background")),
+            "{no_bg:?}"
+        );
     }
 
     #[test]
     fn window_parts_follow_flag_then_app_then_global() {
         let none: Vec<String> = Vec::new();
         assert!(window_layers("header", "", "", &none));
-        assert!(!window_layers("header", "[window]\nheader = false\n", "", &none));
-        assert!(window_layers("header", "[window]\nheader = false\n", "[window]\nheader = true\n", &none));
+        assert!(!window_layers(
+            "header",
+            "[window]\nheader = false\n",
+            "",
+            &none
+        ));
+        assert!(window_layers(
+            "header",
+            "[window]\nheader = false\n",
+            "[window]\nheader = true\n",
+            &none
+        ));
         let off = vec!["--no-header".to_string()];
-        assert!(!window_layers("header", "", "[window]\nheader = true\n", &off));
+        assert!(!window_layers(
+            "header",
+            "",
+            "[window]\nheader = true\n",
+            &off
+        ));
     }
 
     #[test]
