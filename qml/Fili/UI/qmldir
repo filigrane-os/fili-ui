@@ -62,3 +62,4 @@ FiliBlockProperties 1.0 FiliBlockProperties.qml
 FiliChip 1.0 FiliChip.qml
 FiliPropertyTypes 1.0 FiliPropertyTypes.qml
 FiliOptionPicker 1.0 FiliOptionPicker.qml
+FiliDatePicker 1.0 FiliDatePicker.qml

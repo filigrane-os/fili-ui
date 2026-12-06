@@ -46,6 +46,18 @@ FocusScope {
     // An option made or coloured ("" no colour of its own), or forgotten
     signal optionChanged(string key, string name, string color)
     signal optionRemoved(string key, string name)
+    // An e-mail or a phone number: the uid of the contact that has it ("" none), made by the application
+    property var contactOf: null
+    // The uid of the person of the address book with this name ("" none), for the button that opens them; null: none
+    property var personOf: null
+    // The address book behind the fields of type person, email and phone: function (type, text) → [{name, hint, person,
+    // photo}], `name` what the field takes (a name, an address, a number), `hint` whose it is, `person` their name and
+    // `photo` the path of their picture ("" none); "" text: the people seen lately. null: none
+    property var contacts: null
+    signal contactRequested(string type, string value)
+    signal contactOpened(string uid)
+    // A date (and time) written in a property, valid, `before` "" when it is new and `after` "" when it was erased
+    signal dateChanged(string key, string before, string after)
     // "Add" on a property of type files: answered with addPropertyFiles(prop, urls)
     signal filesRequested(int prop)
     // The file changed outside while edits were waiting: they were kept in `copy`
@@ -822,6 +834,11 @@ FocusScope {
         id: optionPicker
         onPicked: values => {
             const t = target;
+            // An address or a number typed must look like one
+            if (t.type === "email" && values.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values[0]))
+                return;
+            if (t.type === "phone" && values.length > 0 && !/^\+?[\d\s().\/-]{3,}$/.test(values[0]))
+                return;
             if (t.single)
                 ed.editProperties(t.i, { text: [t.prop, values.length > 0 ? values[0] : ""] });
             else
@@ -830,16 +847,38 @@ FocusScope {
         onOptionChanged: (name, color) => ed.optionChanged(target.key, name, color)
         onOptionRemoved: name => ed.optionRemoved(target.key, name)
     }
+    // The calendar of a date property
+    FiliDatePicker {
+        id: datePicker
+        onPicked: value => {
+            const t = target;
+            ed.editProperties(t.i, { value: [t.prop, value] });
+            ed.dateChanged(t.key, t.before, value);
+        }
+    }
+    function openDate(i, prop, key, value, at) {
+        const p = ed.mapFromItem(null, at.x, at.y);
+        datePicker.target = { i: i, prop: prop, key: key, before: value };
+        datePicker.open(p.x, p.y, value);
+    }
     // Under `at` (window coordinates): the options of property `prop` (its key, its type), `values` chosen now
     function openOptions(i, prop, key, type, values, at) {
         const p = ed.mapFromItem(null, at.x, at.y);
-        const known = ((propertySchema || {})[key] || {}).options || [];
-        const options = known.concat(values.filter(v => !known.some(o => o.name === v)).map(v => ({ name: v, color: "" })));
-        const single = type === "select" || type === "status";
-        optionPicker.target = { i: i, prop: prop, key: key, single: single };
+        // An address or a number is not an option: what was kept from another type is not offered
+        const addressed = type === "email" || type === "phone";
+        const known = addressed ? [] : ((propertySchema || {})[key] || {}).options || [];
+        // The address book offers its people, addresses (e-mail) or numbers (phone)
+        const booked = contacts !== null && (type === "person" || type === "email" || type === "phone");
+        const asOption = x => ({ name: x.name, color: "", hint: x.hint || "", person: x.person || x.name, photo: x.photo || "" });
+        const book = booked ? contacts(type, "").map(asOption) : [];
+        const options = known.concat(book.filter(b => !known.some(o => o.name === b.name))).concat(values.filter(v => !known.some(o => o.name === v) && !book.some(b => b.name === v)).map(v => ({ name: v, color: "" })));
+        const single = type === "select" || type === "status" || type === "email" || type === "phone";
+        optionPicker.target = { i: i, prop: prop, key: key, single: single, type: type };
         optionPicker.multi = !single;
         optionPicker.dot = type === "status";
-        optionPicker.editable = propertySchema !== null;
+        optionPicker.editable = propertySchema !== null && type !== "status" && type !== "email" && type !== "phone";
+        optionPicker.canCreate = type !== "status";
+        optionPicker.lookup = booked ? q => contacts(type, q).map(asOption) : null;
         optionPicker.open(p.x, p.y, options, values);
     }
     // Files added to a property of type files, as Markdown links
@@ -856,6 +895,16 @@ FocusScope {
         });
         const had = p.kind === "list" ? p.items : p.value !== "" ? [p.value] : [];
         editProperties(0, { items: [prop, had.concat(links)] });
+    }
+
+    // The people of a field of type person, when there are several: the one chosen is opened in the address book
+    FiliMenu {
+        id: peopleMenu
+        onActivated: uid => ed.contactOpened(uid)
+    }
+    function openPeople(people, at) {
+        const p = ed.mapFromItem(null, at.x, at.y);
+        peopleMenu.open(p.x, p.y, people.map(x => ({ id: x.uid, label: x.name, iconName: "user" })));
     }
 
     FiliMenu {
@@ -911,6 +960,8 @@ FocusScope {
             // Several values are not joined into one nobody chose: the list stays until one is picked
             if (!known || p.items.length <= 1 || type === "text")
                 editProperties(t.i, { text: [t.prop, text] });
+            else if (type === "select")
+                editProperties(t.i, { text: [t.prop, p.items[0]] });
         } else if (kind === "list") {
             editProperties(t.i, { items: [t.prop, text.split(",").map(x => x.trim()).filter(x => x !== "")] });
         } else if (kind === "check") {

@@ -5,13 +5,16 @@ import QtQuick
 
 Item {
     id: picker
-    // [{name, color}]
+    // [{name, color, hint, person, photo}]: `hint`, optional, is said in grey after the option (whose address it is); an
+    // option with `photo` (a path, "" none) is a person of an address book, shown with their picture or initial (`person`)
     property var options: []
     property var chosen: []
     property bool multi: false
     property bool dot: false
     // The colours of the options may be changed, and the options forgotten
     property bool editable: true
+    // A new option may be made (a status has its own)
+    property bool canCreate: true
     // The option whose colours are shown
     property string colouring: ""
     // What the answer belongs to, given back by the owner
@@ -27,7 +30,8 @@ Item {
     focus: visible
     z: 100
 
-    readonly property int cardWidth: 240
+    // Wider for the people of an address book: picture, name and whose address
+    readonly property int cardWidth: options.some(o => o.photo !== undefined) ? 300 : 240
     function open(x, y, list, values) {
         options = list.slice();
         chosen = values.slice();
@@ -44,11 +48,17 @@ Item {
         visible = false;
         closed();
     }
+    // Options found as the search is typed, from elsewhere (an address book): function(text) -> [{name, color, hint}], or null
+    property var lookup: null
     readonly property var shown: {
         const q = field.text.trim().toLowerCase();
-        return q === "" ? options : options.filter(o => o.name.toLowerCase().indexOf(q) >= 0);
+        if (q === "")
+            return options;
+        const own = options.filter(o => o.name.toLowerCase().indexOf(q) >= 0);
+        const found = lookup ? lookup(field.text.trim()).filter(f => !own.some(o => o.name === f.name)) : [];
+        return own.concat(found);
     }
-    readonly property bool creatable: field.text.trim() !== "" && !options.some(o => o.name.toLowerCase() === field.text.trim().toLowerCase())
+    readonly property bool creatable: canCreate && field.text.trim() !== "" && !shown.some(o => o.name.toLowerCase() === field.text.trim().toLowerCase())
 
     function take(name) {
         if (multi) {
@@ -108,7 +118,7 @@ Item {
                 id: field
                 width: parent.width
                 height: 28
-                placeholder: FiliHost.tr("Search or create…")
+                placeholder: picker.canCreate ? FiliHost.tr("Search or create…") : FiliHost.tr("Search…")
                 onAccepted: {
                     if (picker.creatable)
                         picker.create();
@@ -133,7 +143,7 @@ Item {
                     width: list.width
                     Rectangle {
                         width: parent.width
-                        height: 26
+                        height: line.modelData.photo !== undefined ? 28 : 26
                         radius: FiliTheme.radiusControl
                         color: over.hovered ? FiliTheme.hoverFill : "transparent"
                         HoverHandler { id: over }
@@ -147,12 +157,32 @@ Item {
                             font.pixelSize: FiliTheme.size
                             color: FiliTheme.accentColor
                         }
+                        FiliAvatar {
+                            id: face
+                            visible: line.modelData.photo !== undefined
+                            anchors { left: tick.right; leftMargin: visible ? FiliTheme.space1 : 0; verticalCenter: parent.verticalCenter }
+                            width: visible ? size : 0
+                            size: 20
+                            name: line.modelData.person || line.modelData.name
+                            source: line.modelData.photo ? "file://" + line.modelData.photo : ""
+                        }
                         FiliChip {
-                            anchors { left: tick.right; leftMargin: FiliTheme.space1; verticalCenter: parent.verticalCenter }
+                            anchors { left: face.right; leftMargin: FiliTheme.space1; verticalCenter: parent.verticalCenter }
                             text: line.modelData.name
                             hue: line.modelData.color
                             dot: picker.dot
-                            maxWidth: line.width - 60
+                            maxWidth: (line.width - 60 - face.width) * (line.modelData.hint ? 0.6 : 1)
+                        }
+                        Text {
+                            visible: !!line.modelData.hint
+                            anchors { right: parent.right; rightMargin: picker.editable ? 28 : FiliTheme.space1; verticalCenter: parent.verticalCenter }
+                            width: Math.min(implicitWidth, (line.width - 60) * 0.4)
+                            text: line.modelData.hint || ""
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            font.family: FiliTheme.font
+                            font.pixelSize: FiliTheme.sizeSmall
+                            color: FiliTheme.textSecondary
                         }
                         Rectangle {
                             visible: picker.editable
