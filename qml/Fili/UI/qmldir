@@ -51,6 +51,7 @@ FiliPanelButton 1.0 FiliPanelButton.qml
 FiliPanel 1.0 FiliPanel.qml
 FiliSettings 1.0 FiliSettings.qml
 FiliEmptyState 1.0 FiliEmptyState.qml
+FiliDivider 1.0 FiliDivider.qml
 FiliBlockSelect 1.0 FiliBlockSelect.qml
 FiliPicker 1.0 FiliPicker.qml
 FiliPickBar 1.0 FiliPickBar.qml
