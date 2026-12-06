@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.2
+
+- `FiliIcon`: `kanban`.
+
 ## 0.23.1
 
 - `FiliIcon`: `bar-chart`.
