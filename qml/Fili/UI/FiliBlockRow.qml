@@ -416,7 +416,8 @@ Item {
     MouseArea {
         visible: !row.properties
         x: gutter.x
-        width: row.editor.columnX + row.editor.columnWidth - x
+        // A grid has its own right click on its cells
+        width: row.gridded ? row.editor.columnX - x : row.editor.columnX + row.editor.columnWidth - x
         height: parent.height
         z: 5
         acceptedButtons: Qt.RightButton

@@ -23,6 +23,7 @@ Rectangle {
         { id: "quote", label: FiliHost.tr("Quote"), hint: ">", spec: { kind: "quote" } },
         { id: "callout", label: FiliHost.tr("Callout"), hint: "> [!]", spec: { kind: "callout", lang: "note", title: "" } },
         { id: "code", label: FiliHost.tr("Code"), hint: "```", spec: { kind: "code", fence: "```" } },
+        { id: "table", label: FiliHost.tr("Table"), hint: "", spec: { kind: "table" } },
         { id: "divider", label: FiliHost.tr("Divider"), hint: "---", spec: { kind: "rule" } },
         { id: "property", label: FiliHost.tr("Property"), hint: "Ctrl+;", spec: {} }
     ]

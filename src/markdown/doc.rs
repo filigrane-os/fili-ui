@@ -326,6 +326,10 @@ pub fn parse(src: &str) -> Doc {
             while i < lines.len() && !is_blank(lines[i]) && lines[i].contains('|') {
                 i += 1;
             }
+            // Merged cells and backgrounds of the grid, in a comment under the table
+            if lines.get(i).is_some_and(|n| n.starts_with("<!-- fili-table ")) {
+                i += 1;
+            }
             b.text = lines[start..i].join("\n");
         } else {
             b.kind = "para".into();
@@ -891,6 +895,15 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(strip(&again), strip(&d));
+    }
+
+    #[test]
+    fn the_comment_of_a_table_stays_with_it() {
+        let src = "| a |\n| - |\n| 1 |\n<!-- fili-table yellow=A2 -->\n\nend\n";
+        let doc = parse(src);
+        assert_eq!(doc.blocks.len(), 2);
+        assert!(doc.blocks[0].text.ends_with("-->"));
+        assert_eq!(write(&doc), src);
     }
 
     #[test]

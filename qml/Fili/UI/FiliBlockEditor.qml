@@ -702,7 +702,7 @@ FocusScope {
     FiliBlockMenu {
         id: turnMenu
         visible: false
-        all: slash.all.filter(x => x.id !== "divider" && x.id !== "property")
+        all: slash.all.filter(x => x.id !== "divider" && x.id !== "property" && x.id !== "table")
         onPicked: item => ed.turnInto(item.id)
     }
 
@@ -728,7 +728,7 @@ FocusScope {
                     { id: "mark:~~", label: FiliHost.tr("Strikethrough") }, { id: "mark:==", label: FiliHost.tr("Highlight") },
                     { id: "mark:`", label: FiliHost.tr("Inline Code") }] },
                 { id: "link", label: FiliHost.tr("Add Link") }, { id: "note-link", label: FiliHost.tr("Link to a Note") });
-        list.push(turnEntries(), { separator: true },
+        list.push(turnEntries(), { id: "table", label: FiliHost.tr("Insert Table") }, { separator: true },
             { id: "duplicate", label: FiliHost.tr("Duplicate Block") },
             { id: "delete", label: FiliHost.tr("Delete Block"), danger: true });
         return list;
@@ -740,6 +740,7 @@ FocusScope {
             { id: "duplicate", label: FiliHost.tr("Duplicate"), hint: "Ctrl+D" },
             { separator: true },
             turnEntries(),
+            { id: "table", label: FiliHost.tr("Insert Table") },
             { id: "up", label: FiliHost.tr("Move Up"), hint: "Ctrl+Shift+↑" },
             { id: "down", label: FiliHost.tr("Move Down"), hint: "Ctrl+Shift+↓" },
             { separator: true },
@@ -770,6 +771,10 @@ FocusScope {
         const t = menuTarget;
         if (!t)
             return;
+        if (id === "table") {
+            insertTable(t.i < 0 ? selTo : t.i);
+            return;
+        }
         if (t.i < 0) {
             if (id === "block-copy" || id === "block-cut")
                 copySelection();
@@ -1228,8 +1233,31 @@ FocusScope {
         setFields(i, { text: text });
         changed("struct", i);
     }
+    function removeTable(i) {
+        selectBlocks(i, i);
+        deleteSelection();
+    }
+    function copyPlain(text) { FiliMarkdown.copyText(text); }
+    function plainClipboard() { return FiliMarkdown.clipboardText(); }
+    // A table of two columns in place of an empty block, else under block i; its first cell is typed in
+    function insertTable(i) {
+        if (!loaded || i < 0 || i >= blocks.count)
+            return;
+        const b = blocks.get(i);
+        const empty = b.kind === "para" && b.text === "";
+        const at = empty ? i : i + 1;
+        if (!empty)
+            blocks.insert(at, blank("para"));
+        setFields(at, { kind: "table", text: "|     |     |\n| --- | --- |\n|     |     |", indent: "", depth: 0 });
+        if (at === blocks.count - 1)
+            blocks.insert(at + 1, blank("para"));
+        changed("struct", at);
+        clearSelection();
+        Qt.callLater(() => focusBlock(at, 0));
+    }
     // The row and column commands of a table: `run(id)` is called with the entry chosen
     property var tableRun: null
+    readonly property bool tableMenuOpen: tableRun !== null
     FiliMenu {
         id: tableMenu
         onActivated: id => { const f = ed.tableRun; ed.tableRun = null; if (f) f(id); }
@@ -1288,6 +1316,11 @@ FocusScope {
                 setFields(i, { text: "" });
                 ed.changed("struct", i);
                 ed.addProperty();
+                return;
+            }
+            if (item.id === "table") {
+                setFields(i, { text: "" });
+                ed.insertTable(i);
                 return;
             }
             const spec = Object.assign({ text: "", indent: "", depth: 0 }, item.spec);

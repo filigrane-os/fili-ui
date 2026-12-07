@@ -17,6 +17,10 @@ Item {
         function editTable(i, text) { written.push(text); }
         function openTableMenu(at, entries, run) { picked = { entries: entries, run: run }; }
         function focusBlockAtX(i, x, last) {}
+        property string clip: ""
+        function copyPlain(t) { clip = t; }
+        function plainClipboard() { return clip; }
+        function removeTable(i) {}
         function selectBlocks(a, b) {}
     }
     FiliBlockTable {
@@ -58,11 +62,11 @@ Item {
             compare(grid.parse(ed.written[0]).rows[1], ["", ""]);
             grid.addColumn(1);
             compare(grid.parse(ed.written[1]).head.length, 3);
-            grid.removeColumn(0);
+            grid.removeColumns(0, 0);
             compare(grid.parse(ed.written[2]).head, ["Qty"]);
-            grid.removeRow(2);
+            grid.removeRows(2, 2);
             compare(grid.parse(ed.written[3]).rows.length, 1);
-            grid.removeRow(0);
+            grid.removeRows(0, 0);
             compare(ed.written.length, 4, "the header stays");
         }
         function test_alignment_through_the_menu() {
@@ -84,6 +88,87 @@ Item {
             wait(50);
             compare(ed.written.length, 1);
             compare(grid.parse(ed.written[0]).rows.length, 3);
+        }
+        function last() { return grid.parse(ed.written[ed.written.length - 1]); }
+        function test_merge_joins_the_texts_and_is_written_in_a_comment() {
+            grid.merge({ r0: 1, c0: 0, r1: 1, c1: 1 });
+            verify(ed.written[0].endsWith("<!-- fili-table merge=A2:B2 -->"), ed.written[0]);
+            compare(last().rows[0], ["apple 3", ""]);
+            compare(last().merges, [{ r: 1, c: 0, h: 1, w: 2 }]);
+        }
+        function test_fill_is_written_in_the_comment() {
+            grid.setFill({ r0: 1, c0: 0, r1: 2, c1: 0 }, "yellow");
+            verify(ed.written[0].endsWith("<!-- fili-table yellow=A2,A3 -->"), ed.written[0]);
+            compare(last().fills, { A2: "yellow", A3: "yellow" });
+        }
+        function test_merges_and_fills_follow_rows_and_columns() {
+            const before = grid.source;
+            grid.source = "| a | b |\n| - | - |\n| x |  |\n| y | z |\n<!-- fili-table merge=A2:B2 red=A3 -->";
+            grid.addRow(0);
+            compare(last().merges, [{ r: 2, c: 0, h: 1, w: 2 }]);
+            compare(last().fills, { A4: "red" });
+            grid.addColumn(1);
+            compare(last().merges, [{ r: 1, c: 0, h: 1, w: 3 }]);
+            grid.removeColumns(0, 0);
+            compare(last().merges, []);
+            compare(last().rows[0], ["x"]);
+            grid.source = before;
+        }
+        function test_selection_holds_whole_merged_cells() {
+            const before = grid.source;
+            grid.source = "| a | b |\n| - | - |\n| x |  |\n| y | z |\n<!-- fili-table merge=A2:B2 -->";
+            compare(grid.boxOf({ r: 2, c: 0, r2: 1, c2: 0 }), { r0: 1, c0: 0, r1: 2, c1: 1 });
+            grid.source = before;
+        }
+        function test_sort_move_copy_paste() {
+            grid.sortBy(1, true);
+            compare(last().rows[0], ["pear", "12"]);
+            grid.moveColumn(0, 1);
+            compare(last().head, ["Qty", "Name"]);
+            grid.copyCells({ r0: 1, c0: 0, r1: 2, c1: 1 });
+            compare(ed.clip, "apple\t3\npear\t12");
+            grid.pasteCells(2, 1, "k\tv");
+            compare(last().head.length, 3);
+            compare(last().rows[1], ["pear", "k", "v"]);
+        }
+        function test_menu_offers_the_commands() {
+            grid.openMenu(1, 0, Qt.point(0, 0));
+            const ids = ed.picked.entries.map(e => e.id);
+            for (const id of ["merge", "fill", "row-delete", "col-delete", "table-delete"])
+                verify(ids.indexOf(id) >= 0, id);
+        }
+        // The pointer on a cell of the grid (the first handle is 12 wide and 12 high)
+        function at(r, c) { return Qt.point(12 + grid.colWidth * (c + 0.5), 12 + grid.lineTop(r) + grid.lineHeight(r) / 2); }
+        function test_pointer_selects_and_opens_the_menu() {
+            wait(50);
+            const a = at(1, 0), b = at(2, 1);
+            mousePress(grid, a.x, a.y);
+            mouseMove(grid, b.x, b.y);
+            mouseRelease(grid, b.x, b.y);
+            compare(grid.box, { r0: 1, c0: 0, r1: 2, c1: 1 });
+            mouseClick(grid, b.x, b.y, Qt.RightButton);
+            verify(ed.picked !== null);
+            ed.picked.run("fill:green");
+            compare(Object.keys(last().fills).length, 4);
+            mouseClick(grid, a.x, a.y);
+            compare(grid.selection, null);
+            mouseClick(grid, b.x, b.y, Qt.LeftButton, Qt.ShiftModifier);
+            wait(50);
+            compare(grid.box, { r0: 1, c0: 0, r1: 2, c1: 1 });
+        }
+        function test_keys_select_cells() {
+            grid.focusCell(1, 0);
+            keyClick(Qt.Key_Escape);
+            keyClick(Qt.Key_Right, Qt.ShiftModifier);
+            compare(grid.box, { r0: 1, c0: 0, r1: 1, c1: 1 });
+            keyClick(Qt.Key_Delete);
+            compare(last().rows[0], ["", ""]);
+        }
+        function test_row_handle_deletes_the_row() {
+            wait(50);
+            mouseClick(grid, 6, 12 + grid.lineTop(1) + 15);
+            ed.picked.run("row-delete");
+            compare(last().rows, [["pear", "12"]]);
         }
     }
 }
