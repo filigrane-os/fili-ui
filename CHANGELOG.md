@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.30.0
+
+- Panes, from Aéroport, for any application: `FiliSplitView` (a tree of splits whose leaves are the application's own
+  items: layout, keyboard, zoom, neighbours, resize, graft, swap, take, save and restore; a pane moved to another view
+  outlives the one it left), `FiliSplitDividers` (draws and drags the dividers), `FiliPaneTools` (Split Right, Split
+  Down and a grip that moves the pane) and `FiliPaneDrop` (the half a dragged pane would take, the new-tab band, the
+  label under the pointer). The application decides what a drop does.
+
 ## 0.29.0
 
 - `FiliTabBar`: a tab let go far from the bar can be taken by the owner instead of detached (`dropInto(index, x, y)`, a

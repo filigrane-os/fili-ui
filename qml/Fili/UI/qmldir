@@ -32,6 +32,10 @@ FiliDockGroup 1.0 FiliDockGroup.qml
 FiliDock 1.0 FiliDock.qml
 FiliCurveEditor 1.0 FiliCurveEditor.qml
 FiliTabBar 1.0 FiliTabBar.qml
+FiliSplitView 1.0 FiliSplitView.qml
+FiliSplitDividers 1.0 FiliSplitDividers.qml
+FiliPaneTools 1.0 FiliPaneTools.qml
+FiliPaneDrop 1.0 FiliPaneDrop.qml
 FiliViewSwitch 1.0 FiliViewSwitch.qml
 FiliWindowButton 1.0 FiliWindowButton.qml
 FiliWindowPanel 1.0 FiliWindowPanel.qml
