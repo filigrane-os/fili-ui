@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1
+
+- `FiliIcon`: `columns` (a square with two vertical bars, for a column view switch).
+
 ## 0.24.0
 
 - `FiliWindowButton`: a Minimize segment (28 wide) to the left of the Window button, `minimizable: true` by default. Under niri it calls
