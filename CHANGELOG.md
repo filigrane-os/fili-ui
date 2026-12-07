@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.29.0
+
+- `FiliTabBar`: a tab let go far from the bar can be taken by the owner instead of detached (`dropInto(index, x, y)`, a
+  function returning true), with `tabDragMoved(index, x, y)` and `tabDragEnded()` to show where it would go meanwhile.
+  `indexAt(x, y)` and `dropTarget` let the owner drag its own things over the row (a tab, or the space after the tabs, is
+  marked as the target).
+
 ## 0.28.0
 
 - Fixed: the block being edited in `FiliBlockEditor` was drawn again without end, using the processor at rest.
