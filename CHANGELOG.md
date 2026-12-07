@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0
+
+- `FiliHScrollBar`: horizontal scroll bar for a view that scrolls sideways (Casier's column view).
+
 ## 0.25.0
 
 - `FiliShareSheet` names no application any more: it shows the `hint` each destination declares and hides those whose
