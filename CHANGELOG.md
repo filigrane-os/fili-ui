@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.0
+
+- `FiliShareSheet` names no application any more: it shows the `hint` each destination declares and hides those whose
+  `accepts` does not cover the selected files. A `draft` destination opens with the files: its button reads "Open in %1"
+  and `sent` is not emitted for it. New strings for the host's translations: "Open in %1", "%1 opens with the selection.",
+  "Nothing to choose in %1 yet.".
+
 ## 0.24.1
 
 - `FiliIcon`: `columns` (a square with two vertical bars, for a column view switch).
