@@ -9,7 +9,7 @@
   only looks like a table stays source. The host translates "Insert Row Above", "Insert Row Below", "Insert Column Left",
   "Insert Column Right", "Align Left", "Align Center", "Align Right", "Delete Row" and "Delete Column".
 - Tables: cells selected by dragging, Shift+click, Escape then Shift+arrows, or by the row and column handles; merge and
-  split, background colours (both in a `<!-- fili-table … -->` comment under the table), move, sort, copy and paste as
+  split, background colours (both in the Fili Layout annotation `<!-- fili: … -->` above the table), move, sort, copy and paste as
   tabs, delete. `insertTable(i)` on the editor, "Table" in the "/" menu, "Insert Table" in the context menu.
 - `FiliMenu`: an entry may carry a colour (`swatch`).
 

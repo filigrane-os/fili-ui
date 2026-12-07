@@ -92,18 +92,18 @@ Item {
         function last() { return grid.parse(ed.written[ed.written.length - 1]); }
         function test_merge_joins_the_texts_and_is_written_in_a_comment() {
             grid.merge({ r0: 1, c0: 0, r1: 1, c1: 1 });
-            verify(ed.written[0].endsWith("<!-- fili-table merge=A2:B2 -->"), ed.written[0]);
+            verify(ed.written[0].startsWith("<!-- fili: merge=A2:B2 -->\n|"), ed.written[0]);
             compare(last().rows[0], ["apple 3", ""]);
             compare(last().merges, [{ r: 1, c: 0, h: 1, w: 2 }]);
         }
         function test_fill_is_written_in_the_comment() {
             grid.setFill({ r0: 1, c0: 0, r1: 2, c1: 0 }, "yellow");
-            verify(ed.written[0].endsWith("<!-- fili-table yellow=A2,A3 -->"), ed.written[0]);
+            verify(ed.written[0].startsWith("<!-- fili: fill.yellow=A2,A3 -->\n|"), ed.written[0]);
             compare(last().fills, { A2: "yellow", A3: "yellow" });
         }
         function test_merges_and_fills_follow_rows_and_columns() {
             const before = grid.source;
-            grid.source = "| a | b |\n| - | - |\n| x |  |\n| y | z |\n<!-- fili-table merge=A2:B2 red=A3 -->";
+            grid.source = "<!-- fili: merge=A2:B2 fill.red=A3 -->\n| a | b |\n| - | - |\n| x |  |\n| y | z |";
             grid.addRow(0);
             compare(last().merges, [{ r: 2, c: 0, h: 1, w: 2 }]);
             compare(last().fills, { A4: "red" });
@@ -114,9 +114,21 @@ Item {
             compare(last().rows[0], ["x"]);
             grid.source = before;
         }
+        function test_other_keys_are_kept_and_widths_follow_their_column() {
+            const before = grid.source;
+            grid.source = "<!-- a note -->\n<!-- fili: .boxed x-mine=\"a b\" cols=40%,auto -->\n\n<!-- fili: fill.#ffcc00=A2:B2 fill.teal=A1 -->\n| a | b |\n| - | - |\n| x | y |";
+            compare(grid.table.fills, { A2: "#ffcc00", B2: "#ffcc00" });
+            grid.moveColumn(0, 1);
+            compare(ed.written[0].split("\n").slice(0, 2), ["<!-- a note -->",
+                "<!-- fili: .boxed cols=auto,40% fill.#ffcc00=A2,B2 x-mine=\"a b\" fill.teal=A1 -->"]);
+            grid.source = ed.written[0];
+            grid.addColumn(1);
+            compare(last().widths, ["auto", "auto", "40%"]);
+            grid.source = before;
+        }
         function test_selection_holds_whole_merged_cells() {
             const before = grid.source;
-            grid.source = "| a | b |\n| - | - |\n| x |  |\n| y | z |\n<!-- fili-table merge=A2:B2 -->";
+            grid.source = "<!-- fili: merge=A2:B2 -->\n| a | b |\n| - | - |\n| x |  |\n| y | z |";
             compare(grid.boxOf({ r: 2, c: 0, r2: 1, c2: 0 }), { r0: 1, c0: 0, r1: 2, c1: 1 });
             grid.source = before;
         }

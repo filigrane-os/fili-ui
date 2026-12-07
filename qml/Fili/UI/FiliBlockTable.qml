@@ -2,8 +2,9 @@
 // adds a row). Cells are selected by dragging, by Shift+click, by Esc then Shift+arrows, or a whole row or column by its
 // handle; the right click (or the handle) opens the commands: insert, move, sort, merge, background, delete. "+" at the
 // right and at the bottom add a column and a row. Every change writes the whole table back as aligned Markdown through
-// the editor (one undo step each). Merged cells and backgrounds have no Markdown form: they go in an HTML comment under
-// the table (`<!-- fili-table merge=A1:B1 yellow=A2 -->`, row 1 is the header), which other readers do not show. A text
+// the editor (one undo step each). Merged cells and backgrounds have no Markdown form: they go in the Fili Layout
+// annotation above the table (`<!-- fili: merge=A1:B1 fill.yellow=A2 -->`, row 1 is the header), which other readers do
+// not show; whatever else the annotation holds is kept (filigrane-os/fili-layout, SPEC.md). A text
 // that is not a table (a title underlined with dashes) stays source: `valid` is false and the row shows it as text.
 import QtQuick
 import Fili.UI
@@ -44,6 +45,9 @@ Item {
     }
     readonly property var hues: ["gray", "red", "orange", "yellow", "green", "cyan", "blue", "magenta"]
     function hueColor(h) {
+        // An exact colour (#rrggbb, or #rrggbbaa: the alpha is the grid's own)
+        if (h.startsWith("#"))
+            return h.slice(0, 7);
         return h === "red" ? FiliTheme.red : h === "orange" ? FiliTheme.orange : h === "yellow" ? FiliTheme.yellow
             : h === "green" ? FiliTheme.green : h === "cyan" ? FiliTheme.cyan : h === "blue" ? FiliTheme.blue
             : h === "magenta" ? FiliTheme.magenta : FiliTheme.muted;
@@ -64,14 +68,45 @@ Item {
             c = c * 26 + m[1].charCodeAt(i) - 64;
         return { r: Number(m[2]) - 1, c: c - 1 };
     }
-    // {head: [], align: ["", "left"|"center"|"right"], rows: [[]], merges: [{r, c, h, w}], fills: {A1: hue}} or null
-    // when the text is not a table
+    // The annotations above a table: `<!-- fili: … -->`, but not the ones opening or closing a region
+    function annotationBody(line) {
+        const m = line.trim().match(/^<!-- fili:(.*)-->$/);
+        return m && !/^(begin|end)(\s|$)/.test(m[1].trim()) ? m[1].trim() : null;
+    }
+    // [[key, source]] of an annotation body (a style is its own key), or null when it is malformed
+    function itemsOf(body) {
+        const value = '(?:"(?:\\\\"|[^"])*"|[^\\s,"=]+)';
+        const item = new RegExp("^(?:(\\.[a-z][A-Za-z0-9-]*)|([a-z#][a-z0-9.#-]*)=" + value + "(?:," + value + ")*)(?:\\s+|$)");
+        const out = [];
+        while (body !== "") {
+            const m = body.match(item);
+            if (!m)
+                return null;
+            out.push([m[1] || m[2], m[0].trim()]);
+            body = body.slice(m[0].length);
+        }
+        return out;
+    }
+    // The hue or exact colour of a `fill.<colour>` key this grid shows, or ""
+    function fillColour(key) {
+        const c = key.startsWith("fill.") ? key.slice(5) : "";
+        return hues.indexOf(c) >= 0 || /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(c) ? c : "";
+    }
+    // {head: [], align: ["", "left"|"center"|"right"], rows: [[]], merges: [{r, c, h, w}], fills: {A1: colour},
+    // widths: [] (the `cols` key, empty when there is none), notes: [comment lines kept as they are], items: [[key,
+    // source] of the other keys]} or null when the text is not a table
     function parse(text) {
         const lines = text.split("\n");
-        const merges = [], fills = {};
-        const meta = (lines[lines.length - 1] || "").trim().match(/^<!-- fili-table (.*)-->$/);
-        if (meta)
-            lines.pop();
+        const merges = [], fills = {}, notes = [], read = new Map();
+        while (lines.length > 0 && (lines[0].trim() === "" || lines[0].trim().startsWith("<!--"))) {
+            const line = lines.shift();
+            const body = annotationBody(line);
+            const items = body === null ? null : itemsOf(body);
+            if (items !== null)
+                items.forEach(x => read.set(x[0], x[1]));
+            else if (line.trim() !== "")
+                notes.push(line);
+        }
         if (lines.length < 2 || lines[0].indexOf("|") < 0 || !isDelimiter(lines[1]))
             return null;
         const head = cellsOf(lines[0]);
@@ -80,19 +115,36 @@ Item {
         const align = fit(cellsOf(lines[1])).map(d => d.startsWith(":") && d.endsWith(":") ? "center" : d.endsWith(":") ? "right" : d.startsWith(":") ? "left" : "");
         const rows = lines.slice(2).filter(l => l.trim() !== "").map(l => fit(cellsOf(l)));
         const inside = p => p !== null && p.r >= 0 && p.r <= rows.length && p.c >= 0 && p.c < n;
-        for (const part of meta ? meta[1].trim().split(/\s+/) : []) {
-            const [key, list] = part.split("=");
-            for (const item of (list || "").split(",")) {
-                const ends = item.split(":").map(x => cellAt(x));
-                if (!ends.every(inside))
-                    continue;
-                if (key === "merge" && ends.length === 2 && ends[1].r >= ends[0].r && ends[1].c >= ends[0].c)
-                    merges.push({ r: ends[0].r, c: ends[0].c, h: ends[1].r - ends[0].r + 1, w: ends[1].c - ends[0].c + 1 });
-                else if (hues.indexOf(key) >= 0)
-                    fills[item] = key;
+        let widths = [];
+        const items = [];
+        for (const [key, source] of read) {
+            const list = source.slice(key.length + 1).split(",");
+            const colour = fillColour(key);
+            if (key === "cols") {
+                widths = list.slice(0, n);
+                while (widths.length < n)
+                    widths.push("auto");
+            } else if (key === "merge" || colour !== "") {
+                for (const range of list) {
+                    const ends = range.split(":").map(x => cellAt(x));
+                    if (ends.length > 2 || !ends.every(inside))
+                        continue;
+                    const a = ends[0], z = ends[ends.length - 1];
+                    const r0 = Math.min(a.r, z.r), r1 = Math.max(a.r, z.r), c0 = Math.min(a.c, z.c), c1 = Math.max(a.c, z.c);
+                    if (key === "merge") {
+                        if (r1 > r0 || c1 > c0)
+                            merges.push({ r: r0, c: c0, h: r1 - r0 + 1, w: c1 - c0 + 1 });
+                    } else {
+                        for (let r = r0; r <= r1; r++)
+                            for (let c = c0; c <= c1; c++)
+                                fills[refOf(r, c)] = colour;
+                    }
+                }
+            } else {
+                items.push([key, source]);
             }
         }
-        return { head: head, align: align, rows: rows, merges: merges, fills: fills };
+        return { head: head, align: align, rows: rows, merges: merges, fills: fills, widths: widths, notes: notes, items: items };
     }
     function serialize(t) {
         const n = t.head.length;
@@ -105,18 +157,24 @@ Item {
             const d = "-".repeat(w[c]);
             return a === "center" ? ":" + d.slice(2) + ":" : a === "right" ? d.slice(1) + ":" : a === "left" ? ":" + d.slice(1) : d;
         });
-        const out = [line(t.head), "| " + rule.join(" | ") + " |"].concat(t.rows.map(line));
-        const meta = [];
+        // One annotation, in the order of the specification: styles, cols, merge, fills, the other keys
+        const kept = t.items || [];
+        const meta = kept.filter(x => x[0].startsWith(".")).map(x => x[1]);
+        if (t.widths && t.widths.length > 0)
+            meta.push("cols=" + t.widths.join(","));
         if (t.merges && t.merges.length > 0)
             meta.push("merge=" + t.merges.map(m => refOf(m.r, m.c) + ":" + refOf(m.r + m.h - 1, m.c + m.w - 1)).join(","));
-        for (const h of hues) {
+        const colours = Object.values(t.fills || {});
+        for (const h of hues.concat(colours.filter(x => x.startsWith("#")).sort())) {
             const at = Object.keys(t.fills || {}).filter(k => t.fills[k] === h).sort();
-            if (at.length > 0)
-                meta.push(h + "=" + at.join(","));
+            if (at.length > 0 && !meta.some(x => x.startsWith("fill." + h + "=")))
+                meta.push("fill." + h + "=" + at.join(","));
         }
+        kept.filter(x => !x[0].startsWith(".")).forEach(x => meta.push(x[1]));
+        const out = (t.notes || []).slice();
         if (meta.length > 0)
-            out.push("<!-- fili-table " + meta.join(" ") + " -->");
-        return out.join("\n");
+            out.push("<!-- fili: " + meta.join(" ") + " -->");
+        return out.concat([line(t.head), "| " + rule.join(" | ") + " |"], t.rows.map(line)).join("\n");
     }
     readonly property var table: parse(source)
     readonly property bool valid: table !== null
@@ -132,11 +190,11 @@ Item {
     }
     function fillAt(r, c) { return valid ? table.fills[refOf(r, c)] || "" : ""; }
 
-    // The table as a matrix of {s: text, f: background, g: merge} (row 0 is the header): rows and columns move with
+    // The table as a matrix of {s: text, f: background, g: merge, w: width of its column} (row 0 is the header): rows and columns move with
     // what they carry. `edit` changes it; it is written back when it differs.
     function matrix() {
         const lines = [table.head].concat(table.rows);
-        const m = lines.map((row, r) => row.map((s, c) => ({ s: s, f: fillAt(r, c), g: 0 })));
+        const m = lines.map((row, r) => row.map((s, c) => ({ s: s, f: fillAt(r, c), g: 0, w: table.widths[c] })));
         table.merges.forEach((x, i) => {
             for (let r = x.r; r < x.r + x.h; r++)
                 for (let c = x.c; c < x.c + x.w; c++)
@@ -162,7 +220,9 @@ Item {
         // A merge lives only while its cells still make a rectangle of two or more
         const merges = Object.values(found).filter(b => b.n > 1 && b.n === (b.r1 - b.r0 + 1) * (b.c1 - b.c0 + 1))
             .map(b => ({ r: b.r0, c: b.c0, h: b.r1 - b.r0 + 1, w: b.c1 - b.c0 + 1 }));
-        const text = serialize({ head: m[0].map(x => x.s), align: align, rows: m.slice(1).map(row => row.map(x => x.s)), merges: merges, fills: fills });
+        const text = serialize({ head: m[0].map(x => x.s), align: align, rows: m.slice(1).map(row => row.map(x => x.s)), merges: merges, fills: fills,
+            widths: table.widths.length > 0 ? m[0].map((x, c) => (m.find(row => row[c].w) || [])[c]?.w || "auto") : [],
+            notes: table.notes, items: table.items });
         editor.editTable(blockIndex, text);
     }
     function edit(change) {

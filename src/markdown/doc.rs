@@ -165,8 +165,33 @@ fn table_delimiter(l: &str) -> bool {
 }
 
 /// A line that ends a paragraph and starts another block
+/// A Fili Layout annotation of the next block (`<!-- fili: … -->`), not one opening or closing a region
+fn annotation(l: &str) -> bool {
+    l.trim()
+        .strip_prefix("<!-- fili:")
+        .and_then(|r| r.strip_suffix("-->"))
+        .is_some_and(|body| !matches!(body.split_whitespace().next(), Some("begin" | "end")))
+}
+
+fn table_start(lines: &[&str], i: usize) -> bool {
+    lines.get(i).is_some_and(|l| l.contains('|'))
+        && lines.get(i + 1).is_some_and(|n| table_delimiter(n))
+}
+
+/// The line of the header of a table whose annotations start at `i`
+fn annotated_table(lines: &[&str], i: usize) -> Option<usize> {
+    if !annotation(lines[i]) {
+        return None;
+    }
+    let at = i + lines[i..]
+        .iter()
+        .position(|l| !is_blank(l) && !annotation(l))?;
+    table_start(lines, at).then_some(at)
+}
+
 fn starts_block(l: &str) -> bool {
-    heading(l).is_some()
+    annotation(l)
+        || heading(l).is_some()
         || fence(l).is_some()
         || l.trim_start().starts_with('>')
         || (rule(l) && !l.trim().chars().all(|c| c == '-'))
@@ -321,13 +346,13 @@ pub fn parse(src: &str) -> Doc {
                 i += 1;
             }
             b.text = text.join("\n");
-        } else if l.contains('|') && lines.get(i + 1).is_some_and(|n| table_delimiter(n)) {
+        } else if let Some(head) =
+            annotated_table(&lines, i).or_else(|| table_start(&lines, i).then_some(i))
+        {
             b.kind = "table".into();
+            // The annotations above the table (merged cells, backgrounds of the grid) are part of its block
+            i = head;
             while i < lines.len() && !is_blank(lines[i]) && lines[i].contains('|') {
-                i += 1;
-            }
-            // Merged cells and backgrounds of the grid, in a comment under the table
-            if lines.get(i).is_some_and(|n| n.starts_with("<!-- fili-table ")) {
                 i += 1;
             }
             b.text = lines[start..i].join("\n");
@@ -482,6 +507,8 @@ pub fn write(doc: &Doc) -> String {
 /// The next block would be read as a continuation of this one without an empty line between them
 fn joins(b: &Block, next: &Block) -> bool {
     match (b.kind.as_str(), next.kind.as_str()) {
+        // An annotation is a comment on its own line: it ends the paragraph before it
+        ("para" | "table", "table") if next.text.lines().next().is_some_and(annotation) => false,
         ("para" | "table", "para" | "table") => true,
         (k, "para") if is_list(k) => true,
         ("quote" | "callout", "para") => true,
@@ -898,12 +925,16 @@ mod tests {
     }
 
     #[test]
-    fn the_comment_of_a_table_stays_with_it() {
-        let src = "| a |\n| - |\n| 1 |\n<!-- fili-table yellow=A2 -->\n\nend\n";
+    fn the_annotation_of_a_table_stays_with_it() {
+        let src = "text\n<!-- fili: fill.yellow=A2 -->\n| a |\n| - |\n| 1 |\n\nend\n";
         let doc = parse(src);
-        assert_eq!(doc.blocks.len(), 2);
-        assert!(doc.blocks[0].text.ends_with("-->"));
+        assert_eq!(doc.blocks.len(), 3);
+        assert_eq!(doc.blocks[1].kind, "table");
+        assert!(doc.blocks[1].text.starts_with("<!-- fili:"));
         assert_eq!(write(&doc), src);
+        // A region's opening is not the table's
+        let doc = parse("<!-- fili: begin columns=2 -->\n\n| a |\n| - |\n");
+        assert_eq!(doc.blocks[1].text, "| a |\n| - |");
     }
 
     #[test]
