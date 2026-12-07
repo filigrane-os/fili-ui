@@ -16,6 +16,7 @@ Item {
     readonly property string kind: model.kind
     readonly property bool mono: kind === "code" || kind === "table" || kind === "front"
     readonly property bool properties: kind === "front"
+    readonly property bool gridded: kind === "table" && gridLoader.item !== null && gridLoader.item.valid
     readonly property bool listy: kind === "bullet" || kind === "number" || kind === "todo"
     readonly property bool boxed: kind === "code" || kind === "callout" || kind === "front"
     readonly property bool selected: editor.blockMode && index >= editor.selFrom && index <= editor.selTo
@@ -231,9 +232,23 @@ Item {
                     }
                 }
 
+                // A table as a grid of cells (a text that only looks like one stays source)
+                Loader {
+                    id: gridLoader
+                    width: parent.width
+                    active: row.kind === "table"
+                    visible: row.gridded
+                    sourceComponent: FiliBlockTable {
+                        width: gridLoader.width
+                        source: row.model.text
+                        editor: row.editor
+                        blockIndex: row.index
+                    }
+                }
+
                 Item {
                     id: textBox
-                    visible: !row.properties
+                    visible: !row.properties && !row.gridded
                     width: parent.width
                     height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : preview.contentHeight)
 
@@ -425,6 +440,13 @@ Item {
             editor.selectBlocks(index, index);
             return;
         }
+        if (gridded) {
+            if (pos < 0)
+                gridLoader.item.focusLast();
+            else
+                gridLoader.item.focusFirst();
+            return;
+        }
         edit.forceActiveFocus();
         edit.cursorPosition = pos < 0 ? edit.length : Math.min(pos, edit.length);
     }
@@ -436,6 +458,13 @@ Item {
         }
         if (kind === "rule") {
             editor.selectBlocks(index, index);
+            return;
+        }
+        if (gridded) {
+            if (last)
+                gridLoader.item.focusLast();
+            else
+                gridLoader.item.focusFirst();
             return;
         }
         edit.forceActiveFocus();

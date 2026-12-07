@@ -13,7 +13,7 @@ for f in "$ROOT"/qml/Fili/UI/*.qml; do
 done
 # What shows on hover is made transparent, not hidden: an item that takes the pointer as it appears ends the hover that
 # shows it, and Qt reports a binding loop on "visible"
-for f in "$ROOT"/qml/Fili/UI/FiliBlock{Editor,Row,Menu,Properties}.qml; do
+for f in "$ROOT"/qml/Fili/UI/FiliBlock{Editor,Row,Menu,Properties,Table}.qml; do
   if grep -qE '^[[:space:]]*visible:.*\.hovered' "$f"; then
     echo "not ok - $f hides what the hover shows: use opacity" >&2; exit 1
   fi

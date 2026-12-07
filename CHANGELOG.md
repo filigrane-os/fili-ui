@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.25.0
+
+- `FiliBlockTable` (new, editor feature): a Markdown table of a note is a grid of cells in `FiliBlockEditor`, typed in
+  place. Tab and Enter move on (at the last cell they add a row), Up and Down leave the table at its edges, Escape selects
+  the block, "+" at the right and at the bottom add a column and a row, a right click opens Insert Row/Column, Delete and
+  Align. The table is written back as aligned Markdown with its alignment marks, one undo step per change; a text that
+  only looks like a table stays source. The host translates "Insert Row Above", "Insert Row Below", "Insert Column Left",
+  "Insert Column Right", "Align Left", "Align Center", "Align Right", "Delete Row" and "Delete Column".
+
 ## 0.24.0
 
 - `FiliWindowButton`: a Minimize segment (28 wide) to the left of the Window button, `minimizable: true` by default. Under niri it calls

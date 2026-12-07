@@ -1221,6 +1221,24 @@ FocusScope {
         }
         changed("struct", i);
     }
+    // The cells of a table block as its new Markdown text: one undo step
+    function editTable(i, text) {
+        if (i < 0 || i >= blocks.count || blocks.get(i).text === text)
+            return;
+        setFields(i, { text: text });
+        changed("struct", i);
+    }
+    // The row and column commands of a table: `run(id)` is called with the entry chosen
+    property var tableRun: null
+    FiliMenu {
+        id: tableMenu
+        onActivated: id => { const f = ed.tableRun; ed.tableRun = null; if (f) f(id); }
+    }
+    function openTableMenu(at, entries, run) {
+        const p = ed.mapFromItem(null, at.x, at.y);
+        tableRun = run;
+        tableMenu.open(p.x, p.y, entries);
+    }
     // A new property, its name ready to be typed
     function addProperty() {
         if (!loaded)
