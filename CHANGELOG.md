@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0
+
+- `fili_ui::share` (`available`, `protocols`, `peers`, `send`): the Rust side of `FiliShareSheet`, so an application that
+  adds "Share…" only wires it to Qt.
+- `fili_ui::share::draft`: writes what is not a file yet (an event, a contact) to a private folder of the cache, kept a
+  week.
+
 ## 0.25.0
 
 - `FiliShareSheet` names no application any more: it shows the `hint` each destination declares and hides those whose

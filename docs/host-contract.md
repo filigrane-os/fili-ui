@@ -15,6 +15,8 @@ them works with a bare backend.
 | `FiliShareSheet` | `shareProtocols()` → signal `shareProtocolsReady(json)` (output of `fili-share protocols --apps`), `sharePeers(proto, tag)` → signal `sharePeersReady(proto, tag, json)` (`fili-share peers PROTO`), `shareSend(proto, id, name, paths)` (`fili-share send-files PROTO ID NAME FILE…`, detached; `paths` joined by `\n`) |
 | `FiliAboutCard` (`show()`) | `aboutRows()` → JSON `[[label, value], …]` (or set `rows` yourself) |
 
+The share functions only wrap `fili_ui::share` (`protocols`, `peers`, `send`).
+
 These are the functions every fili-* application already exposes the same way (`agents/skills/filigrane-ui/references/app-window.md`).
 
 ## Button labels
