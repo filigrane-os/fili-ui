@@ -525,6 +525,35 @@ Item {
             mouseRelease(root, c1.x + 5, -60);
             compare(detachSpy.count, 0);
         }
+        function test_tab_let_go_where_the_owner_takes_it_is_not_detached() {
+            let taken = null;
+            tabs.dropInto = (i, x, y) => { taken = [i, x, y]; return y < -50; };
+            const c1 = tabCenter(1);
+            mousePress(root, c1.x, c1.y);
+            mouseMove(root, c1.x + 5, c1.y);
+            mouseMove(root, c1.x + 5, -60);
+            mouseRelease(root, c1.x + 5, -60);
+            tabs.dropInto = null;
+            verify(taken !== null);
+            compare(taken[0], 1);
+            compare(detachSpy.count, 0, "taken by the owner");
+            compare(tabs.dropTarget, -1);
+            // Where the owner does not take it, it is detached as before
+            tabs.dropInto = () => false;
+            mousePress(root, c1.x, c1.y);
+            mouseMove(root, c1.x + 5, c1.y);
+            mouseMove(root, c1.x + 5, -60);
+            mouseRelease(root, c1.x + 5, -60);
+            tabs.dropInto = null;
+            compare(detachSpy.count, 1);
+        }
+        function test_index_under_a_point_of_the_row() {
+            const c1 = tabCenter(1), p = tabs.mapToItem(null, 0, 0);
+            const s = root.mapToItem(null, c1.x, c1.y);
+            compare(tabs.indexAt(s.x, s.y), 1);
+            compare(tabs.indexAt(s.x, p.y + tabs.height + 30), -1, "below the row");
+            compare(tabs.indexAt(p.x + tabs.width - FiliTheme.margin - 4, s.y), 3, "after the last tab: the end of the row");
+        }
         function test_tab_close_button_middle_click_and_delete() {
             // The × shows on the current tab, at its right edge
             tabs.currentIndex = 0;
