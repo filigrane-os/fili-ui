@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.28.0
+
+- Fixed: the block being edited in `FiliBlockEditor` was drawn again without end, using the processor at rest.
+- A bar over a selection of text in `FiliBlockEditor` (`FiliSelectionBar`): turn into, bold, italic, strike,
+  highlight, code, links, change of case, clear formatting. Ctrl+B, Ctrl+I and Ctrl+E now remove a mark already there.
+- `FiliBlockTable` (new, editor feature): a Markdown table of a note is a grid of cells in `FiliBlockEditor`, typed in
+  place. Tab and Enter move on (at the last cell they add a row), Up and Down leave the table at its edges, Escape selects
+  the block, "+" at the right and at the bottom add a column and a row, a right click opens Insert Row/Column, Delete and
+  Align. The table is written back as aligned Markdown with its alignment marks, one undo step per change; a text that
+  only looks like a table stays source. The host translates "Insert Row Above", "Insert Row Below", "Insert Column Left",
+  "Insert Column Right", "Align Left", "Align Center", "Align Right", "Delete Row" and "Delete Column".
+- Tables: cells selected by dragging, Shift+click, Escape then Shift+arrows, or by the row and column handles; merge and
+  split, background colours (both in the Fili Layout annotation `<!-- fili: … -->` above the table), move, sort, copy and paste as
+  tabs, delete. `insertTable(i)` on the editor, "Table" in the "/" menu, "Insert Table" in the context menu.
+- `FiliMenu`: an entry may carry a colour (`swatch`).
+
 ## 0.27.0
 
 - `fili_ui::share` (`available`, `protocols`, `peers`, `send`): the Rust side of `FiliShareSheet`, so an application that

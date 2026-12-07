@@ -119,7 +119,7 @@ Item {
         border.color: FiliTheme.border
         // Gutter of the check marks (columns shown...)
         readonly property bool gutter: model.some(i => i.checked !== undefined)
-        readonly property bool icons: model.some(i => !!i.iconName)
+        readonly property bool icons: model.some(i => !!i.iconName || !!i.swatch)
         Column {
             id: col
             x: FiliTheme.space1
@@ -159,6 +159,17 @@ Item {
                             size: 14
                             name: it.modelData.iconName || ""
                             color: !it.on ? FiliTheme.muted : it.modelData.danger === true ? FiliTheme.danger : FiliTheme.accentColor
+                        }
+                        // A colour to pick: { swatch: "#rrggbb" }
+                        Rectangle {
+                            visible: !!it.modelData.swatch
+                            anchors { left: parent.left; leftMargin: FiliTheme.space2 + (p.gutter ? 18 : 0); verticalCenter: parent.verticalCenter }
+                            width: 14
+                            height: 14
+                            radius: 3
+                            color: it.modelData.swatch || "transparent"
+                            border.color: FiliTheme.border
+                            border.width: 1
                         }
                         Text {
                             visible: it.modelData.checked === true

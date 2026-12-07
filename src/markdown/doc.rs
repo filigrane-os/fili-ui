@@ -165,8 +165,33 @@ fn table_delimiter(l: &str) -> bool {
 }
 
 /// A line that ends a paragraph and starts another block
+/// A Fili Layout annotation of the next block (`<!-- fili: … -->`), not one opening or closing a region
+fn annotation(l: &str) -> bool {
+    l.trim()
+        .strip_prefix("<!-- fili:")
+        .and_then(|r| r.strip_suffix("-->"))
+        .is_some_and(|body| !matches!(body.split_whitespace().next(), Some("begin" | "end")))
+}
+
+fn table_start(lines: &[&str], i: usize) -> bool {
+    lines.get(i).is_some_and(|l| l.contains('|'))
+        && lines.get(i + 1).is_some_and(|n| table_delimiter(n))
+}
+
+/// The line of the header of a table whose annotations start at `i`
+fn annotated_table(lines: &[&str], i: usize) -> Option<usize> {
+    if !annotation(lines[i]) {
+        return None;
+    }
+    let at = i + lines[i..]
+        .iter()
+        .position(|l| !is_blank(l) && !annotation(l))?;
+    table_start(lines, at).then_some(at)
+}
+
 fn starts_block(l: &str) -> bool {
-    heading(l).is_some()
+    annotation(l)
+        || heading(l).is_some()
         || fence(l).is_some()
         || l.trim_start().starts_with('>')
         || (rule(l) && !l.trim().chars().all(|c| c == '-'))
@@ -321,8 +346,12 @@ pub fn parse(src: &str) -> Doc {
                 i += 1;
             }
             b.text = text.join("\n");
-        } else if l.contains('|') && lines.get(i + 1).is_some_and(|n| table_delimiter(n)) {
+        } else if let Some(head) =
+            annotated_table(&lines, i).or_else(|| table_start(&lines, i).then_some(i))
+        {
             b.kind = "table".into();
+            // The annotations above the table (merged cells, backgrounds of the grid) are part of its block
+            i = head;
             while i < lines.len() && !is_blank(lines[i]) && lines[i].contains('|') {
                 i += 1;
             }
@@ -478,11 +507,129 @@ pub fn write(doc: &Doc) -> String {
 /// The next block would be read as a continuation of this one without an empty line between them
 fn joins(b: &Block, next: &Block) -> bool {
     match (b.kind.as_str(), next.kind.as_str()) {
+        // An annotation is a comment on its own line: it ends the paragraph before it
+        ("para" | "table", "table") if next.text.lines().next().is_some_and(annotation) => false,
         ("para" | "table", "para" | "table") => true,
         (k, "para") if is_list(k) => true,
         ("quote" | "callout", "para") => true,
         _ => false,
     }
+}
+
+/// A selection of the text of a block rewritten: `how` is "clear" (without its marks and links, those around it too),
+/// "case:upper", "case:lower" or "case:title" (the address of a link keeps its letters). `a`, `b` and the returned
+/// selection count UTF-16 units, as a Qt text field does.
+pub fn rewrite(text: &str, a: usize, b: usize, how: &str) -> (String, usize, usize) {
+    let byte = |units: usize| {
+        let mut n = 0;
+        text.char_indices()
+            .find(|(_, c)| {
+                let here = n >= units;
+                n += c.len_utf16();
+                here
+            })
+            .map_or(text.len(), |(i, _)| i)
+    };
+    let (mut from, mut to) = (byte(a), byte(b));
+    if how == "clear" {
+        from = text[..from]
+            .trim_end_matches(['*', '_', '~', '=', '`', '['])
+            .len();
+        to = text.len()
+            - text[to..]
+                .trim_start_matches(['*', '_', '~', '=', '`', ']'])
+                .len();
+        if text[..to].ends_with(']') && text[to..].starts_with('(') {
+            to += text[to..].find(')').map_or(0, |end| end + 1);
+        }
+    }
+    let part = &text[from..to];
+    let made = match how {
+        "clear" => clear_marks(part),
+        _ => {
+            let mut out = String::new();
+            let mut rest = part;
+            while let Some(link) = rest.find("](") {
+                let end = rest[link..].find(')').map_or(rest.len(), |e| link + e + 1);
+                out.push_str(&recase(&rest[..link], how));
+                out.push_str(&rest[link..end]);
+                rest = &rest[end..];
+            }
+            out.push_str(&recase(rest, how));
+            out
+        }
+    };
+    let start = text[..from].encode_utf16().count();
+    let end = start + made.encode_utf16().count();
+    (
+        format!("{}{made}{}", &text[..from], &text[to..]),
+        start,
+        end,
+    )
+}
+
+fn recase(s: &str, how: &str) -> String {
+    match how {
+        "case:upper" => s.to_uppercase(),
+        "case:lower" => s.to_lowercase(),
+        "case:title" => {
+            let mut first = true;
+            s.to_lowercase()
+                .chars()
+                .map(|c| {
+                    if c.is_whitespace() || c == '-' {
+                        first = true;
+                    } else if first && c.is_alphanumeric() {
+                        first = false;
+                        return c.to_uppercase().collect();
+                    }
+                    c.to_string()
+                })
+                .collect()
+        }
+        _ => s.to_string(),
+    }
+}
+
+/// Without emphasis, strike, highlight, code and web links; `[[wikilinks]]` and the `_` inside a word stay
+fn clear_marks(s: &str) -> String {
+    let mut s = s.to_string();
+    let mut from = 0;
+    while let Some(mid) = s[from..].find("](").map(|i| from + i) {
+        let open = s[..mid].rfind('[');
+        let end = s[mid..].find(')').map(|i| mid + i);
+        match (open, end) {
+            (Some(open), Some(end)) => {
+                s.replace_range(mid..=end, "");
+                s.remove(open);
+                from = mid - 1;
+            }
+            _ => from = mid + 2,
+        }
+    }
+    for mark in ["**", "~~", "==", "`", "*"] {
+        s = s.replace(mark, "");
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let word = |i: Option<usize>| {
+        i.and_then(|i| chars.get(i))
+            .is_some_and(|c| c.is_alphanumeric())
+    };
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '_' {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        let end = i + chars[i..].iter().take_while(|&&c| c == '_').count();
+        if word(i.checked_sub(1)) && word(Some(end)) {
+            out.extend(&chars[i..end]);
+        }
+        i = end;
+    }
+    out
 }
 
 /// Inline Markdown of a block as the rich text a Qt Text item shows (the subset of HTML it knows): emphasis, strike, code,
@@ -891,6 +1038,46 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(strip(&again), strip(&d));
+    }
+
+    #[test]
+    fn a_selection_is_cleared_or_recased() {
+        let done = |t: &str, a, b, how| rewrite(t, a, b, how);
+        assert_eq!(
+            done("a **bold** b", 4, 8, "clear"),
+            ("a bold b".into(), 2, 6)
+        );
+        assert_eq!(
+            done("[Void](https://v.org) x", 1, 5, "clear"),
+            ("Void x".into(), 0, 4)
+        );
+        assert_eq!(
+            done("_it_ snake_case [[Note]]", 0, 24, "clear").0,
+            "it snake_case [[Note]]"
+        );
+        // The positions are UTF-16: the emoji counts for two
+        assert_eq!(done("🙂 été", 3, 6, "case:upper"), ("🙂 ÉTÉ".into(), 3, 6));
+        assert_eq!(
+            done("see [a b](http://X/y) now", 0, 25, "case:upper").0,
+            "SEE [A B](http://X/y) NOW"
+        );
+        assert_eq!(
+            done("**l'été** à-venir", 0, 17, "case:title").0,
+            "**L'été** À-Venir"
+        );
+    }
+
+    #[test]
+    fn the_annotation_of_a_table_stays_with_it() {
+        let src = "text\n<!-- fili: fill.yellow=A2 -->\n| a |\n| - |\n| 1 |\n\nend\n";
+        let doc = parse(src);
+        assert_eq!(doc.blocks.len(), 3);
+        assert_eq!(doc.blocks[1].kind, "table");
+        assert!(doc.blocks[1].text.starts_with("<!-- fili:"));
+        assert_eq!(write(&doc), src);
+        // A region's opening is not the table's
+        let doc = parse("<!-- fili: begin columns=2 -->\n\n| a |\n| - |\n");
+        assert_eq!(doc.blocks[1].text, "| a |\n| - |");
     }
 
     #[test]

@@ -61,6 +61,9 @@ pub mod qobject {
         // The other blocks, as rich text; `days`: a date is a link ("date:YYYY-MM-DD")
         #[qinvokable]
         fn html(self: &FiliMarkdown, text: &QString, accent: &QString, days: bool) -> QString;
+        // A selection cleared of its marks or recased (doc::rewrite): JSON {text, a, b}
+        #[qinvokable]
+        fn rewrite(self: &FiliMarkdown, text: &QString, a: i32, b: i32, how: &QString) -> QString;
         // The front matter as a list of properties, and one change made to it
         #[qinvokable]
         fn properties(self: &FiliMarkdown, text: &QString) -> QString;
@@ -176,6 +179,16 @@ impl qobject::FiliMarkdown {
             &accent.to_string(),
             days,
         ))
+    }
+
+    pub fn rewrite(&self, text: &QString, a: i32, b: i32, how: &QString) -> QString {
+        let (text, a, b) = doc::rewrite(
+            &text.to_string(),
+            a.max(0) as usize,
+            b.max(a).max(0) as usize,
+            &how.to_string(),
+        );
+        QString::from(&serde_json::json!({ "text": text, "a": a, "b": b }).to_string())
     }
 
     pub fn properties(&self, text: &QString) -> QString {

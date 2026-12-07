@@ -16,6 +16,7 @@ Item {
     readonly property string kind: model.kind
     readonly property bool mono: kind === "code" || kind === "table" || kind === "front"
     readonly property bool properties: kind === "front"
+    readonly property bool gridded: kind === "table" && gridLoader.item !== null && gridLoader.item.valid
     readonly property bool listy: kind === "bullet" || kind === "number" || kind === "todo"
     readonly property bool boxed: kind === "code" || kind === "callout" || kind === "front"
     readonly property bool selected: editor.blockMode && index >= editor.selFrom && index <= editor.selTo
@@ -50,11 +51,14 @@ Item {
         const a = edit.selectionStart, b = edit.selectionEnd, p = edit.cursorPosition;
         edit.updating = true;
         edit.text = mono ? source : FiliMarkdown.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString());
-        edit.updating = false;
+        edit.rendered = source;
+        // A selection keeps the end the cursor was on
         if (a !== b)
-            edit.select(Math.min(a, edit.length), Math.min(b, edit.length));
+            edit.select(Math.min(p === a ? b : a, edit.length), Math.min(p === a ? a : b, edit.length));
         else
             edit.cursorPosition = Math.min(p, edit.length);
+        edit.updating = false;
+        editor.selectionMoved(index, edit);
     }
 
     width: ListView.view ? ListView.view.width : 0
@@ -231,9 +235,23 @@ Item {
                     }
                 }
 
+                // A table as a grid of cells (a text that only looks like one stays source)
+                Loader {
+                    id: gridLoader
+                    width: parent.width
+                    active: row.kind === "table"
+                    visible: row.gridded
+                    sourceComponent: FiliBlockTable {
+                        width: gridLoader.width
+                        source: row.model.text
+                        editor: row.editor
+                        blockIndex: row.index
+                    }
+                }
+
                 Item {
                     id: textBox
-                    visible: !row.properties
+                    visible: !row.properties && !row.gridded
                     width: parent.width
                     height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : preview.contentHeight)
 
@@ -313,6 +331,8 @@ Item {
                         tabStopDistance: metrics.averageCharacterWidth * 4
                         property bool ready: false
                         property bool updating: false
+                        // The source as drawn: Qt also reports a change of text for a drawing of its own
+                        property string rendered: ""
                         onTextChanged: {
                             if (!ready || updating)
                                 return;
@@ -320,11 +340,20 @@ Item {
                             if (t !== row.model.text)
                                 row.editor.typed(row.index, t, edit);
                             // The formatting follows the typing (not in the middle of a composed character)
-                            if (!row.mono && preeditText === "")
+                            if (!row.mono && preeditText === "" && t !== rendered)
                                 Qt.callLater(row.reformat);
                         }
                         onPreeditTextChanged: if (preeditText === "" && !row.mono) Qt.callLater(row.reformat)
-                        onActiveFocusChanged: if (activeFocus) { row.editor.current = row.index; row.editor.clearSelection(); }
+                        onActiveFocusChanged: {
+                            if (activeFocus) {
+                                row.editor.current = row.index;
+                                row.editor.clearSelection();
+                            }
+                            row.editor.selectionMoved(row.index, edit);
+                        }
+                        // Not while drawing, which drops the selection and puts it back
+                        onSelectionStartChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
+                        onSelectionEndChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
                         onCursorRectangleChanged: if (activeFocus) row.editor.ensureVisible(row, cursorRectangle)
                         Keys.onPressed: e => { if (row.editor.key(row.index, e, edit)) e.accepted = true; }
                         Component.onCompleted: { row.render(); ready = true; }
@@ -401,7 +430,8 @@ Item {
     MouseArea {
         visible: !row.properties
         x: gutter.x
-        width: row.editor.columnX + row.editor.columnWidth - x
+        // A grid has its own right click on its cells
+        width: row.gridded ? row.editor.columnX - x : row.editor.columnX + row.editor.columnWidth - x
         height: parent.height
         z: 5
         acceptedButtons: Qt.RightButton
@@ -425,6 +455,13 @@ Item {
             editor.selectBlocks(index, index);
             return;
         }
+        if (gridded) {
+            if (pos < 0)
+                gridLoader.item.focusLast();
+            else
+                gridLoader.item.focusFirst();
+            return;
+        }
         edit.forceActiveFocus();
         edit.cursorPosition = pos < 0 ? edit.length : Math.min(pos, edit.length);
     }
@@ -436,6 +473,13 @@ Item {
         }
         if (kind === "rule") {
             editor.selectBlocks(index, index);
+            return;
+        }
+        if (gridded) {
+            if (last)
+                gridLoader.item.focusLast();
+            else
+                gridLoader.item.focusFirst();
             return;
         }
         edit.forceActiveFocus();
