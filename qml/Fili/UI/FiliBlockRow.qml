@@ -36,6 +36,14 @@ Item {
     // Middle of the first line, where the marker and the handle sit
     readonly property real firstLine: padTop + (boxed ? box.inner : 0) + metrics.height / 2
 
+    // A paragraph that is only an embed is drawn as what it embeds while it is not edited
+    readonly property var embed: {
+        if (kind !== "para" || String(model.text).indexOf("![") !== 0 || editing)
+            return null;
+        const e = FiliMarkdown.embed(model.text);
+        return e === "" ? null : JSON.parse(e);
+    }
+
     // A change made by the editor (merge, conversion, undo) reaches the TextEdit; its own typing is already there
     readonly property string source: model.text
     onSourceChanged: if (edit.ready && plain() !== source) render()
@@ -253,7 +261,7 @@ Item {
                     id: textBox
                     visible: !row.properties && !row.gridded
                     width: parent.width
-                    height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : preview.contentHeight)
+                    height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : row.embed ? embedLoader.height : preview.contentHeight)
 
                     // Marker of a list item: dot, number, checkbox
                     Item {
@@ -369,8 +377,8 @@ Item {
                     Text {
                         id: preview
                         width: parent.width
-                        visible: !row.editing && !row.mono
-                        text: row.mono ? "" : FiliMarkdown.html(row.model.text, FiliTheme.accentColor.toString(), row.editor.linkDays)
+                        visible: !row.editing && !row.mono && !row.embed
+                        text: row.mono || row.embed ? "" : FiliMarkdown.html(row.model.text, FiliTheme.accentColor.toString(), row.editor.linkDays)
                         textFormat: Text.RichText
                         wrapMode: Text.Wrap
                         color: row.textColor
@@ -379,6 +387,21 @@ Item {
                         font.pixelSize: row.fontSize
                         font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
                         font.strikeout: row.kind === "todo" && row.model.checked
+                    }
+                    Loader {
+                        id: embedLoader
+                        width: parent.width
+                        // Over the press that edits: a click on the card or the picture opens it, one beside it edits
+                        z: 2
+                        active: row.embed !== null
+                        visible: active
+                        height: item ? item.implicitHeight : 0
+                        sourceComponent: FiliEmbed {
+                            width: embedLoader.width
+                            what: row.embed || ({ kind: "file", name: "", target: "", width: 0, page: 0, web: false })
+                            path: row.editor.embedRev >= 0 && !what.web ? row.editor.embedPath(what.target) : ""
+                            onOpened: row.editor.openEmbedded(what, path)
+                        }
                     }
                     // A press on the rich text starts editing at that place; the drag that follows selects
                     MouseArea {
@@ -391,6 +414,11 @@ Item {
                             // A click on a link of the rich text opens it: the web, mail and a message in their application, a link to a
                             // note ([[name]], or a relative one) through the editor
                             const link = row.editing ? "" : preview.linkAt(mouse.x, mouse.y);
+                            // A thing of another application: the host opens it
+                            if (/^(agenda|conversation):/.test(link)) {
+                                row.editor.openLink(link);
+                                return;
+                            }
                             if (/^(https?|mailto|tel|message):/.test(link)) {
                                 Qt.openUrlExternally(link);
                                 return;
@@ -416,7 +444,7 @@ Item {
                             }
                             row.editor.clearSelection();
                             edit.forceActiveFocus();
-                            from = edit.positionAt(mouse.x, mouse.y);
+                            from = row.embed ? edit.length : edit.positionAt(mouse.x, mouse.y);
                             edit.cursorPosition = from;
                         }
                         onPositionChanged: mouse => { if (pressed) edit.select(from, edit.positionAt(mouse.x, mouse.y)); }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.29.0
+
+- Block editor: web links (a small card from "/", the selection bar, the context menu and Ctrl+K, `addLink()`; an
+  address pasted over words makes them a link), embeds (a line that is only `![[…]]` or `![](…)` is drawn as a picture or
+  a card), "#" and "[[Note#" completions, and what the host offers to insert (`inserts`, `rowsRequested`, `offerRows`,
+  `insertRequested`, `insertAt`, `importsFiles`, `resolveFile`, `openEmbed`). The "/" menu is grouped and scrolls.
+- New texts to translate: "Insert", "Web Link", "People", "New tag", "Address (https://…)", "Title", "File not found",
+  "On the web, click to show", "Page %1".
+
 ## 0.28.0
 
 - Fixed: the block being edited in `FiliBlockEditor` was drawn again without end, using the processor at rest.

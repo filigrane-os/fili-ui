@@ -1,5 +1,5 @@
 // The Rust side of FiliBlockEditor: the QML singleton `FiliMarkdown` (module Fili.UI).
-use crate::markdown::{doc, export, props, write_atomic};
+use crate::markdown::{doc, export, insert, props, write_atomic};
 use cxx_qt_lib::QString;
 use std::{
     io::Write,
@@ -64,6 +64,15 @@ pub mod qobject {
         // A selection cleared of its marks or recased (doc::rewrite): JSON {text, a, b}
         #[qinvokable]
         fn rewrite(self: &FiliMarkdown, text: &QString, a: i32, b: i32, how: &QString) -> QString;
+        // The address a piece of text is, when it is only a web address ("" else); `[title](address)`
+        #[qinvokable]
+        #[cxx_name = "webAddress"]
+        fn web_address(self: &FiliMarkdown, text: &QString) -> QString;
+        #[qinvokable]
+        fn link(self: &FiliMarkdown, title: &QString, address: &QString) -> QString;
+        // A line that is only an embed, as JSON (insert::Embed), "" else
+        #[qinvokable]
+        fn embed(self: &FiliMarkdown, line: &QString) -> QString;
         // The front matter as a list of properties, and one change made to it
         #[qinvokable]
         fn properties(self: &FiliMarkdown, text: &QString) -> QString;
@@ -77,6 +86,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "clipboardText"]
         fn clipboard_text(self: &FiliMarkdown) -> QString;
+        // The clipboard holds a picture
+        #[qinvokable]
+        #[cxx_name = "clipboardHasImage"]
+        fn clipboard_has_image(self: &FiliMarkdown) -> bool;
     }
 }
 
@@ -191,6 +204,19 @@ impl qobject::FiliMarkdown {
         QString::from(&serde_json::json!({ "text": text, "a": a, "b": b }).to_string())
     }
 
+    pub fn web_address(&self, text: &QString) -> QString {
+        QString::from(&insert::web_address(&text.to_string()).unwrap_or_default())
+    }
+
+    pub fn link(&self, title: &QString, address: &QString) -> QString {
+        QString::from(&insert::link(&title.to_string(), &address.to_string()))
+    }
+
+    pub fn embed(&self, line: &QString) -> QString {
+        let out = insert::embed(&line.to_string()).and_then(|e| serde_json::to_string(&e).ok());
+        QString::from(&out.unwrap_or_default())
+    }
+
     pub fn properties(&self, text: &QString) -> QString {
         let list = props::read(&text.to_string());
         QString::from(&serde_json::to_string(&list).unwrap_or_default())
@@ -228,5 +254,18 @@ impl qobject::FiliMarkdown {
             .filter(|o| o.status.success())
             .map(|o| QString::from(&String::from_utf8_lossy(&o.stdout).into_owned()))
             .unwrap_or_default()
+    }
+
+    pub fn clipboard_has_image(&self) -> bool {
+        Command::new("wl-paste")
+            .arg("--list-types")
+            .stderr(Stdio::null())
+            .output()
+            .is_ok_and(|o| {
+                o.status.success()
+                    && String::from_utf8_lossy(&o.stdout)
+                        .lines()
+                        .any(|t| t.starts_with("image/"))
+            })
     }
 }

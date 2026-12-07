@@ -62,6 +62,23 @@ FocusScope {
     signal filesRequested(int prop)
     // The file changed outside while edits were waiting: they were kept in `copy`
     signal conflicted(string copy)
+
+    // ---- What the host offers to insert (docs/host-contract.md) ----------------------------------------------
+    // Its entries of the "/" menu: [{id, label, hint, pick}]. `pick`: a list to search (rowsRequested with the id), else
+    // insertRequested
+    property var inserts: []
+    // The host takes the files dropped, pasted or chosen: insertRequested("files" | "clipboard-image", urls, ticket)
+    property bool importsFiles: false
+    signal insertRequested(string what, var urls, int ticket)
+    // The triggers the host has rows for: "@", "#", "heading" (query "Note#typed"). Answered with offerRows
+    property var rowSources: []
+    signal rowsRequested(string trigger, string query, int ticket)
+    // The file an embed names (function: target → path, "" when there is none); else beside the note
+    property var resolveFile: null
+    // Opens an embed (function: (embed, path)); else the application of the session for the file
+    property var openEmbed: null
+    // Raised when files appear: the embeds look again
+    property int embedRev: 0
     property var meta: ({ lead: "", no_final_newline: false })
     property int uidSeq: 0
 
@@ -143,6 +160,7 @@ FocusScope {
 
     // ---- File --------------------------------------------------------------------------------------------
     function load() {
+        forgetInserts();
         slash.visible = false;
         linkMenu.visible = false;
         atMenu.visible = false;
@@ -174,6 +192,7 @@ FocusScope {
     // Markdown to edit without a file (a message being written); text() gives it back, FiliMarkdown.convert() its HTML.
     // Whatever file was open is saved first; false when it could not be
     function openText(markdown) {
+        forgetInserts();
         saveNow();
         if (pending)
             return false;
@@ -376,7 +395,7 @@ FocusScope {
             changed("type", i);
         updateSlash(i, text);
         updateLink(i, text, edit);
-        updateAt(i, text, edit);
+        updateComplete(i, text, edit);
     }
     function setTitle(i, text) {
         setFields(i, { title: text });
@@ -567,6 +586,20 @@ FocusScope {
     function paste(i, edit) {
         const t = FiliMarkdown.clipboardText();
         const kind = blocks.get(i).kind;
+        if (t === "" && importsFiles && sourceKinds.indexOf(kind) < 0 && FiliMarkdown.clipboardHasImage()) {
+            insertRequested("clipboard-image", [], ticketFor(i, edit.cursorPosition));
+            return true;
+        }
+        // An address pasted over words makes them a link
+        const address = FiliMarkdown.webAddress(t);
+        const from = edit.selectionStart, to = edit.selectionEnd;
+        if (address !== "" && from !== to && sourceKinds.indexOf(kind) < 0) {
+            const chosen = blocks.get(i).text.slice(from, to);
+            if (FiliMarkdown.webAddress(chosen) === "" && chosen.indexOf("](") < 0 && chosen.indexOf("\n") < 0) {
+                replaceRange(i, from, to, FiliMarkdown.link(chosen, address));
+                return true;
+            }
+        }
         // A callout, a quote and code hold several lines: what is pasted stays in them, as text
         if (t !== "" && (kind === "callout" || kind === "quote" || sourceKinds.indexOf(kind) >= 0)) {
             const lines = t.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
@@ -702,7 +735,7 @@ FocusScope {
     FiliBlockMenu {
         id: turnMenu
         visible: false
-        all: slash.all.filter(x => x.id !== "divider" && x.id !== "property" && x.id !== "table")
+        all: slash.kinds.filter(x => x.id !== "divider" && x.id !== "property" && x.id !== "table")
         // From the bar over a selection, the selection is put back on the new block
         onPicked: item => {
             const s = ed.textSel;
@@ -826,10 +859,7 @@ FocusScope {
         } else if (id === "clear" || id.startsWith("case:")) {
             rewriteSelection(t.i, t.a, t.b, id);
         } else if (id === "link") {
-            edit.insert(t.b, "]()");
-            edit.insert(t.a, "[");
-            // Where the address goes
-            edit.cursorPosition = t.b + 3;
+            openLinkField(t.i, t.a, t.b);
         } else if (id === "note-link") {
             if (t.a === t.b) {
                 edit.insert(t.a, "[[");
@@ -955,6 +985,10 @@ FocusScope {
     function menuClosed() {
         if (contextMenu.visible)
             return;
+        if (linkField.visible) {
+            menuRow = -1;
+            return;
+        }
         if (blockMode) {
             blockKeys.forceActiveFocus();
         } else if (menuRow >= 0 && menuRow < blocks.count) {
@@ -1141,6 +1175,11 @@ FocusScope {
         }
         if (ctrl && k === Qt.Key_V && !shift)
             return paste(i, edit);
+        if (ctrl && !shift && k === Qt.Key_K && sourceKinds.indexOf(blocks.get(i).kind) < 0) {
+            const a = edit.selectionStart, b = edit.selectionEnd;
+            openLinkField(i, a === b ? edit.cursorPosition : a, a === b ? edit.cursorPosition : b);
+            return true;
+        }
         if (ctrl && !shift && (k === Qt.Key_B || k === Qt.Key_I || k === Qt.Key_E) && sourceKinds.indexOf(blocks.get(i).kind) < 0) {
             wrapInline(edit, k === Qt.Key_B ? "**" : k === Qt.Key_I ? "_" : "`");
             return true;
@@ -1445,18 +1484,39 @@ FocusScope {
             slash.index = i;
             slash.query = text.slice(1);
             slash.x = Math.min(p.x, ed.width - slash.width - 8);
-            slash.y = p.y + slash.height > ed.height ? p.y - it.height - slash.height : p.y;
+            slash.y = p.y + slash.height > ed.height ? Math.max(8, p.y - it.height - slash.height) : p.y;
             slash.visible = true;
         } else if (slash.index === i) {
             slash.visible = false;
         }
     }
+    // The kinds of block, then what can be inserted: the web link, and what the host offers
+    function slashEntries() {
+        const group = FiliHost.tr("Insert");
+        return slash.kinds.concat([{ id: "web-link", label: FiliHost.tr("Web Link"), hint: "Ctrl+K", group: group }],
+            inserts.map(x => ({ id: "insert:" + x.id, label: x.label, hint: x.hint || "", group: group, what: x })));
+    }
     FiliBlockMenu {
         id: slash
         visible: false
+        all: ed.slashEntries()
         onPicked: item => {
             const i = index;
             visible = false;
+            if (item.id === "web-link" || item.what) {
+                setFields(i, { text: "" });
+                ed.changed("struct", i);
+                // A card takes the keyboard itself: a focus on the block, which comes later, would take it back
+                if (item.what && !item.what.pick)
+                    ed.focusBlock(i, 0);
+                if (!item.what)
+                    ed.openLinkField(i, 0, 0);
+                else if (item.what.pick)
+                    ed.openPicker(i, item.what);
+                else
+                    ed.insertRequested(item.what.id, [], ed.ticketFor(i, 0));
+                return;
+            }
             // Not a block of its own: a field of the properties, at the top of the note
             if (item.id === "property") {
                 setFields(i, { text: "" });
@@ -1497,12 +1557,28 @@ FocusScope {
             out.push({ id: q, label: q, hint: "", insert: q });
         return out.slice(0, 3);
     }
-    function updateAt(i, text, edit) {
+    // What is being typed before the cursor: a day or a person after "@", a tag after "#", a heading after "[[Note#"
+    function completing(i, text, edit) {
         const b = blocks.get(i);
-        const m = b && sourceKinds.indexOf(b.kind) < 0 ? text.slice(0, edit.cursorPosition).match(/(^|[\s(])@([^\s@\[\]()]{0,30})$/) : null;
-        if (!m) {
+        if (!b || sourceKinds.indexOf(b.kind) >= 0)
+            return null;
+        const before = text.slice(0, edit.cursorPosition);
+        let m;
+        if (rowSources.indexOf("heading") >= 0 && (m = before.match(/\[\[([^\[\]|#\n]{1,80})#([^\[\]|#\n]{0,60})$/)))
+            return { trigger: "heading", query: m[1] + "#" + m[2], typed: m[2] };
+        if ((m = before.match(/(^|[\s(])@([^\s@\[\]()]{0,30})$/)))
+            return { trigger: "@", query: m[2], typed: m[2] };
+        // A letter first: "# " at the start of a block stays the heading shortcut
+        if (rowSources.indexOf("#") >= 0 && (m = before.match(/(^|[\s(])#([^\s#\[\]()]{1,40})$/)))
+            return { trigger: "#", query: m[2], typed: m[2] };
+        return null;
+    }
+    function updateComplete(i, text, edit) {
+        const c = completing(i, text, edit);
+        if (!c) {
             if (atMenu.index === i) {
                 atMenu.visible = false;
+                atMenu.ticket = 0;
                 peopleTimer.stop();
             }
             return;
@@ -1510,17 +1586,21 @@ FocusScope {
         const r = edit.cursorRectangle, p = edit.mapToItem(ed, r.x, r.y + r.height);
         atMenu.index = i;
         atMenu.pos = edit.cursorPosition;
-        atMenu.typed = m[2];
-        atMenu.all = days(m[2]);
+        atMenu.trigger = c.trigger;
+        atMenu.query = "";
+        atMenu.typed = c.typed;
+        atMenu.asked = c.query;
+        atMenu.ticket = 0;
+        atMenu.all = c.trigger === "@" ? days(c.typed) : [];
         atMenu.x = Math.max(8, Math.min(p.x, ed.width - atMenu.width - 8));
-        atMenu.y = p.y + 4 + 8 * 28 > ed.height ? Math.max(8, p.y - r.height - atMenu.height) : p.y + 4;
+        atMenu.y = p.y + 4 + atMenu.maxHeight > ed.height ? Math.max(8, p.y - r.height - atMenu.maxHeight - 8) : p.y + 4;
         atMenu.visible = true;
-        if (m[2] !== "")
+        if (c.typed !== "" || c.trigger === "heading")
             peopleTimer.restart();
         else
             peopleTimer.stop();
     }
-    // The people come once the typing pauses: the application may ask another one
+    // The rows come once the typing pauses: the application may ask another one
     Timer {
         id: peopleTimer
         interval: 120
@@ -1529,31 +1609,212 @@ FocusScope {
     function offerPeople() {
         if (!atMenu.visible)
             return;
-        const people = ed.people ? ed.people(atMenu.typed).map(p => ({ id: p.insert, label: p.name, hint: "", insert: p.insert })) : [];
-        atMenu.all = days(atMenu.typed).concat(people);
+        if (atMenu.trigger === "@") {
+            const group = FiliHost.tr("People");
+            const people = ed.people ? ed.people(atMenu.typed).map(p => ({ id: p.insert, label: p.name, hint: "", insert: p.insert, group: group })) : [];
+            atMenu.all = days(atMenu.typed).concat(people);
+        }
+        if (rowSources.indexOf(atMenu.trigger) >= 0) {
+            atMenu.ticket = ++ticketSeq;
+            rowsRequested(atMenu.trigger, atMenu.asked, atMenu.ticket);
+        }
+    }
+    function asRows(rows) {
+        return rows.map(r => ({ id: r.insert, label: r.label, hint: r.hint || "", insert: r.insert, group: r.group || "" }));
+    }
+    // The answer to rowsRequested; a late one, for what is no longer typed, is dropped
+    function offerRows(ticket, rows) {
+        if (ticket === picker.ticket && picker.visible) {
+            picker.rows = asRows(rows);
+            return;
+        }
+        if (ticket !== atMenu.ticket || !atMenu.visible)
+            return;
+        let more = asRows(rows);
+        const typed = atMenu.typed.toLowerCase();
+        // A tag not used yet
+        if (atMenu.trigger === "#" && !/^\d*$/.test(typed) && !more.some(r => r.label.toLowerCase() === "#" + typed))
+            more.push({ id: "new-tag", label: "#" + atMenu.typed, hint: FiliHost.tr("New tag"), insert: "#" + atMenu.typed, group: "" });
+        const kept = atMenu.trigger === "@" ? atMenu.all : [];
+        atMenu.all = kept.concat(more);
     }
     function pickAt(item) {
-        const i = atMenu.index, pos = atMenu.pos;
+        const i = atMenu.index, pos = atMenu.pos, trigger = atMenu.trigger;
         atMenu.visible = false;
         peopleTimer.stop();
-        const text = blocks.get(i).text, start = text.slice(0, pos).lastIndexOf("@");
-        const rest = text.slice(pos), gap = rest.startsWith(" ") ? "" : " ";
-        setFields(i, { text: text.slice(0, start) + item.insert + gap + rest });
+        const text = blocks.get(i).text;
+        let start = text.slice(0, pos).lastIndexOf(trigger === "@" ? "@" : "#");
+        let rest = text.slice(pos), insert = item.insert, after = 1;
+        if (trigger === "heading") {
+            start++;
+            if (!rest.startsWith("]]"))
+                insert += "]]";
+            after = rest.startsWith("]]") ? 2 : 0;
+        } else if (!rest.startsWith(" ")) {
+            rest = " " + rest;
+        }
+        setFields(i, { text: text.slice(0, start) + insert + rest });
         changed("struct", i);
-        focusBlock(i, start + shown(item.insert).length + 1);
-    }
-    // The characters of a piece of Markdown in the block being edited are its source
-    function shown(source) {
-        return source;
+        focusBlock(i, start + insert.length + after);
     }
     FiliBlockMenu {
         id: atMenu
         visible: false
         property int pos: 0
+        property string trigger: "@"
         property string typed
-        limit: 9
+        property string asked
+        property int ticket: 0
+        maxHeight: 280
+        width: 300
         all: []
         onPicked: item => ed.pickAt(item)
+    }
+
+    // ---- Inserting: a web link, a thing of the host -----------------------------------------------------------
+    property int ticketSeq: 0
+    // Where an answer of the host goes, per ticket: {uid, pos}
+    property var places: ({})
+    function ticketFor(i, pos, own) {
+        const ticket = ++ticketSeq;
+        places[ticket] = { uid: i >= 0 && i < blocks.count ? blocks.get(i).uid : -1, pos: pos, own: own === true };
+        return ticket;
+    }
+    // Another note: what was asked for the one before goes nowhere
+    function forgetInserts() {
+        places = ({});
+        linkField.visible = false;
+        picker.visible = false;
+        atMenu.visible = false;
+    }
+    function indexOfUid(uid) {
+        for (let i = 0; i < blocks.count; i++)
+            if (blocks.get(i).uid === uid)
+                return i;
+        return -1;
+    }
+    function replaceRange(i, a, b, insert) {
+        const text = blocks.get(i).text;
+        setFields(i, { text: text.slice(0, a) + insert + text.slice(b) });
+        changed("struct", i);
+        focusBlock(i, a + insert.length);
+    }
+    // The Markdown the host made for a ticket. A line of words goes where the cursor was; embeds and several lines are
+    // blocks of their own. False when the note is no longer the one asked for
+    function insertAt(ticket, markdown) {
+        const place = places[ticket];
+        const lines = String(markdown).split("\n").filter(l => l.trim() !== "");
+        if (!place || lines.length === 0 || !loaded)
+            return false;
+        delete places[ticket];
+        embedRev++;
+        let i = indexOfUid(place.uid);
+        if (i < 0)
+            i = blocks.count - 1;
+        const b = blocks.get(i), source = sourceKinds.indexOf(b.kind) >= 0 || b.kind === "rule";
+        if (lines.length === 1 && !source && !place.own && FiliMarkdown.embed(lines[0]) === "") {
+            const pos = Math.max(0, Math.min(place.pos, b.text.length));
+            replaceRange(i, pos, pos, lines[0]);
+            return true;
+        }
+        if (b.kind === "para" && b.text === "") {
+            setFields(i, { text: lines.shift() });
+        }
+        insertBlocks(i + 1, lines.map(l => ({ kind: "para", text: l })));
+        let next = i + 1 + lines.length;
+        // A line to go on writing: the cursor in an embed would show its source
+        if (next >= blocks.count || blocks.get(next).kind !== "para" || blocks.get(next).text !== "")
+            insertBlocks(next, [{ kind: "para" }]);
+        changed("struct", next);
+        focusBlock(next, 0);
+        return true;
+    }
+    function cursorPoint(i, pos) {
+        const it = i >= 0 ? list.itemAtIndex(i) : null;
+        if (!it)
+            return Qt.point(columnX, 40);
+        const r = it.editItem.positionToRectangle(pos);
+        return it.editItem.mapToItem(ed, r.x, r.y + r.height + FiliTheme.space1);
+    }
+    // The web link of the menu of the application: over the selection of the block being edited, else at its end
+    function addLink() {
+        const i = current >= 0 && current < blocks.count ? current : blocks.count - 1;
+        const it = loaded && i >= 0 && sourceKinds.indexOf(blocks.get(i).kind) < 0 ? list.itemAtIndex(i) : null;
+        if (!it)
+            return false;
+        const e = it.editItem, a = e.selectionStart, b = e.selectionEnd;
+        const at = e.activeFocus ? e.cursorPosition : e.length;
+        openLinkField(i, a === b ? at : a, a === b ? at : b);
+        return true;
+    }
+    // The card of a web link, for the characters a..b of block i
+    property var linkAtRange: null
+    function openLinkField(i, a, b) {
+        pendingFocus = null;
+        const chosen = blocks.get(i).text.slice(a, b);
+        const own = FiliMarkdown.webAddress(chosen);
+        const address = own !== "" ? own : FiliMarkdown.webAddress(FiliMarkdown.clipboardText());
+        linkAtRange = { uid: blocks.get(i).uid, a: a, b: b };
+        slash.visible = false;
+        menuRow = -1;
+        const p = cursorPoint(i, a);
+        linkField.open(p.x, p.y, own !== "" ? "" : chosen, address);
+    }
+    FiliLinkField {
+        id: linkField
+        onAccepted: (title, address) => {
+            const t = ed.linkAtRange, i = t ? ed.indexOfUid(t.uid) : -1;
+            if (i >= 0)
+                ed.replaceRange(i, t.a, t.b, FiliMarkdown.link(title, address));
+        }
+        onClosed: {
+            const t = ed.linkAtRange, i = t ? ed.indexOfUid(t.uid) : -1;
+            if (i >= 0)
+                ed.focusBlock(i, t.b);
+        }
+    }
+    function openPicker(i, what) {
+        pendingFocus = null;
+        picker.source = what.id;
+        picker.place = ticketFor(i, 0);
+        const p = cursorPoint(i, 0);
+        picker.open(p.x, p.y, what.label);
+    }
+    FiliInsertPicker {
+        id: picker
+        property string source
+        property int place: 0
+        property int ticket: 0
+        onQueried: text => {
+            ticket = ++ed.ticketSeq;
+            ed.rowsRequested(source, text, ticket);
+        }
+        onPicked: row => ed.insertAt(place, row.insert)
+        onClosed: {
+            const at = ed.places[place], i = at ? ed.indexOfUid(at.uid) : -1;
+            if (i >= 0)
+                ed.focusBlock(i, 0);
+        }
+    }
+    readonly property alias linkCard: linkField
+    readonly property alias insertPicker: picker
+    readonly property alias completion: atMenu
+    readonly property alias slashMenu: slash
+
+    // ---- Embeds ---------------------------------------------------------------------------------------------------
+    function embedPath(target) {
+        if (resolveFile)
+            return resolveFile(target);
+        const file = target.startsWith("/") ? target : path.slice(0, path.lastIndexOf("/") + 1) + target;
+        return path !== "" && FiliMarkdown.stamp(file) !== "" ? file : "";
+    }
+    function openEmbedded(what, file) {
+        if (what.web)
+            Qt.openUrlExternally(what.target);
+        else if (openEmbed)
+            openEmbed(what, file);
+        else
+            Qt.openUrlExternally("file://" + file.split("/").map(encodeURIComponent).join("/"));
     }
 
     // ---- Files dropped (from Casier or anywhere) ---------------------------------------------------------------
@@ -1562,6 +1823,18 @@ FocusScope {
         if (!loaded)
             return;
         let i = at < 0 || at >= blocks.count ? blocks.count - 1 : at;
+        // The host copies the files beside the notes, then answers with their Markdown
+        const local = [];
+        if (importsFiles)
+            for (const url of urls)
+                if (String(url).startsWith("file:"))
+                    local.push(String(url));
+        if (local.length > 0) {
+            const b = i >= 0 ? blocks.get(i) : null;
+            // Dropped files are blocks of their own, not words of the block they fell on
+            insertRequested("files", local, ticketFor(i, b ? b.text.length : 0, true));
+            urls = Array.from(urls).filter(u => !String(u).startsWith("file:"));
+        }
         let added = 0;
         for (const url of urls) {
             const address = String(url).replace(/\(/g, "%28").replace(/\)/g, "%29");
