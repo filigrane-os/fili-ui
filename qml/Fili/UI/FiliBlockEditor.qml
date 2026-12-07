@@ -703,7 +703,21 @@ FocusScope {
         id: turnMenu
         visible: false
         all: slash.all.filter(x => x.id !== "divider" && x.id !== "property" && x.id !== "table")
-        onPicked: item => ed.turnInto(item.id)
+        // From the bar over a selection, the selection is put back on the new block
+        onPicked: item => {
+            const s = ed.textSel;
+            turnMenu.visible = false;
+            ed.turnInto(item.id);
+            if (s)
+                Qt.callLater(() => Qt.callLater(ed.reselect, s));
+        }
+    }
+    function reselect(s) {
+        const it = s.i < blocks.count ? list.itemAtIndex(s.i) : null;
+        if (!it || sourceKinds.indexOf(blocks.get(s.i).kind) >= 0)
+            return;
+        it.editItem.forceActiveFocus();
+        it.editItem.select(Math.min(s.a, it.editItem.length), Math.min(s.b, it.editItem.length));
     }
 
     // ---- Context menu (right click) ------------------------------------------------------------------------
@@ -1292,8 +1306,12 @@ FocusScope {
         const under = item.mapToItem(ed, 0, item.height + FiliTheme.space2);
         if (id === "turn") {
             turnMenu.current = 0;
-            turnMenu.x = Math.max(8, Math.min(under.x, ed.width - turnMenu.width - 8));
-            turnMenu.y = Math.max(8, Math.min(under.y, ed.height - turnMenu.height - 8));
+            // Under the button, else over the bar, else beside the button: never over it
+            const below = under.y + turnMenu.height <= ed.height - 8;
+            const above = !below && selBar.y - turnMenu.height - FiliTheme.space1 >= 8;
+            const beside = !below && !above;
+            turnMenu.x = Math.max(8, Math.min(under.x + (beside ? item.width : 0), ed.width - turnMenu.width - 8));
+            turnMenu.y = below ? under.y : above ? selBar.y - turnMenu.height - FiliTheme.space1 : Math.max(8, ed.height - turnMenu.height - 8);
             current = s.i;
             turnMenu.visible = !turnMenu.visible;
             return;

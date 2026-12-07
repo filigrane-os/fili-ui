@@ -2,6 +2,7 @@
 
 ## 0.25.0
 
+- Fixed: the block being edited in `FiliBlockEditor` was drawn again without end, using the processor at rest.
 - A bar over a selection of text in `FiliBlockEditor` (`FiliSelectionBar`): turn into, bold, italic, strike,
   highlight, code, links, change of case, clear formatting. Ctrl+B, Ctrl+I and Ctrl+E now remove a mark already there.
 - `FiliBlockTable` (new, editor feature): a Markdown table of a note is a grid of cells in `FiliBlockEditor`, typed in

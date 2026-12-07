@@ -51,11 +51,14 @@ Item {
         const a = edit.selectionStart, b = edit.selectionEnd, p = edit.cursorPosition;
         edit.updating = true;
         edit.text = mono ? source : FiliMarkdown.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString());
-        edit.updating = false;
+        edit.rendered = source;
+        // A selection keeps the end the cursor was on
         if (a !== b)
-            edit.select(Math.min(a, edit.length), Math.min(b, edit.length));
+            edit.select(Math.min(p === a ? b : a, edit.length), Math.min(p === a ? a : b, edit.length));
         else
             edit.cursorPosition = Math.min(p, edit.length);
+        edit.updating = false;
+        editor.selectionMoved(index, edit);
     }
 
     width: ListView.view ? ListView.view.width : 0
@@ -328,6 +331,8 @@ Item {
                         tabStopDistance: metrics.averageCharacterWidth * 4
                         property bool ready: false
                         property bool updating: false
+                        // The source as drawn: Qt also reports a change of text for a drawing of its own
+                        property string rendered: ""
                         onTextChanged: {
                             if (!ready || updating)
                                 return;
@@ -335,7 +340,7 @@ Item {
                             if (t !== row.model.text)
                                 row.editor.typed(row.index, t, edit);
                             // The formatting follows the typing (not in the middle of a composed character)
-                            if (!row.mono && preeditText === "")
+                            if (!row.mono && preeditText === "" && t !== rendered)
                                 Qt.callLater(row.reformat);
                         }
                         onPreeditTextChanged: if (preeditText === "" && !row.mono) Qt.callLater(row.reformat)
@@ -346,8 +351,9 @@ Item {
                             }
                             row.editor.selectionMoved(row.index, edit);
                         }
-                        onSelectionStartChanged: row.editor.selectionMoved(row.index, edit)
-                        onSelectionEndChanged: row.editor.selectionMoved(row.index, edit)
+                        // Not while drawing, which drops the selection and puts it back
+                        onSelectionStartChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
+                        onSelectionEndChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
                         onCursorRectangleChanged: if (activeFocus) row.editor.ensureVisible(row, cursorRectangle)
                         Keys.onPressed: e => { if (row.editor.key(row.index, e, edit)) e.accepted = true; }
                         Component.onCompleted: { row.render(); ready = true; }

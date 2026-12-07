@@ -13,7 +13,7 @@ Rectangle {
     signal picked(string id, Item item)
 
     readonly property var buttons: [
-        { id: "turn", text: kind, tip: FiliHost.tr("Turn Into"), chevron: true },
+        { id: "turn", tip: FiliHost.tr("Turn Into"), chevron: true },
         { separator: true },
         { id: "mark:**", text: "B", tip: FiliHost.tr("Bold"), hint: "Ctrl+B", bold: true },
         { id: "mark:_", text: "I", tip: FiliHost.tr("Italic"), hint: "Ctrl+I", italic: true },
@@ -80,7 +80,8 @@ Rectangle {
                     anchors.centerIn: parent
                     spacing: FiliTheme.space1
                     Rectangle {
-                        visible: !!cell.modelData.text
+                        visible: text.length > 0
+                        readonly property string text: cell.modelData.id === "turn" ? bar.kind : cell.modelData.text || ""
                         anchors.verticalCenter: parent.verticalCenter
                         width: label.width + (cell.modelData.highlight ? FiliTheme.space1 : 0)
                         height: label.height
@@ -89,7 +90,7 @@ Rectangle {
                         Text {
                             id: label
                             anchors.centerIn: parent
-                            text: cell.modelData.text || ""
+                            text: parent.text
                             textFormat: Text.PlainText
                             color: cell.on ? FiliTheme.accentColor : FiliTheme.text
                             font.family: cell.modelData.mono ? FiliTheme.mono : FiliTheme.font
