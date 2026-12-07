@@ -339,7 +339,15 @@ Item {
                                 Qt.callLater(row.reformat);
                         }
                         onPreeditTextChanged: if (preeditText === "" && !row.mono) Qt.callLater(row.reformat)
-                        onActiveFocusChanged: if (activeFocus) { row.editor.current = row.index; row.editor.clearSelection(); }
+                        onActiveFocusChanged: {
+                            if (activeFocus) {
+                                row.editor.current = row.index;
+                                row.editor.clearSelection();
+                            }
+                            row.editor.selectionMoved(row.index, edit);
+                        }
+                        onSelectionStartChanged: row.editor.selectionMoved(row.index, edit)
+                        onSelectionEndChanged: row.editor.selectionMoved(row.index, edit)
                         onCursorRectangleChanged: if (activeFocus) row.editor.ensureVisible(row, cursorRectangle)
                         Keys.onPressed: e => { if (row.editor.key(row.index, e, edit)) e.accepted = true; }
                         Component.onCompleted: { row.render(); ready = true; }

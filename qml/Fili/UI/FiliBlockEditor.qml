@@ -809,6 +809,8 @@ FocusScope {
             edit.selectAll();
         } else if (id.startsWith("mark:")) {
             wrapInline(edit, id.slice(5));
+        } else if (id === "clear" || id.startsWith("case:")) {
+            rewriteSelection(t.i, t.a, t.b, id);
         } else if (id === "link") {
             edit.insert(t.b, "]()");
             edit.insert(t.a, "[");
@@ -911,6 +913,24 @@ FocusScope {
         const p = ed.mapFromItem(null, at.x, at.y);
         peopleMenu.open(p.x, p.y, people.map(x => ({ id: x.uid, label: x.name, iconName: "user" })));
     }
+
+    PointHandler {
+        acceptedButtons: Qt.LeftButton
+        target: null
+        // A press on the bar or its lists is a command, not a new selection
+        onActiveChanged: ed.selecting = active && ![selBar, turnMenu].some(x => x.visible && x.contains(x.mapFromItem(ed, point.position.x, point.position.y)))
+    }
+    FiliSelectionBar {
+        id: selBar
+        visible: ed.textSel !== null && !ed.selecting && !ed.blockMode && !contextMenu.visible
+        kind: ed.textSel ? ed.kindName(ed.textSel.i) : ""
+        active: ed.marksOn(ed.textSel)
+        tooltip: barTip
+        onPicked: (id, item) => ed.runBar(id, item)
+        onVisibleChanged: if (!visible) barTip.hide(barTip.target)
+        onWidthChanged: Qt.callLater(ed.placeBar)
+    }
+    FiliTooltip { id: barTip }
 
     FiliMenu {
         id: contextMenu
@@ -1174,15 +1194,123 @@ FocusScope {
         return false;
     }
 
-    // Ctrl+B, Ctrl+I, Ctrl+E: the selection between marks (bold, italic, code), or a pair of marks around the cursor
+    // Ctrl+B, Ctrl+I, Ctrl+E: the selection between marks (bold, italic, code), or a pair of marks around the cursor.
+    // A selection already between those marks loses them
     function wrapInline(edit, mark) {
-        const a = edit.selectionStart, b = edit.selectionEnd;
+        let a = edit.selectionStart, b = edit.selectionEnd;
+        const n = mark.length;
+        // Marks do not take the spaces around the words
+        const chosen = edit.getText(a, b);
+        if (chosen.trim() !== "") {
+            a += chosen.match(/^\s*/)[0].length;
+            b -= chosen.match(/\s*$/)[0].length;
+        }
+        if (a !== b && marked(edit, a, b, mark)) {
+            edit.remove(b, b + n);
+            edit.remove(a - n, a);
+            edit.select(a - n, b - n);
+            return;
+        }
+        if (b - a > 2 * n && edit.getText(a, a + n) === mark && edit.getText(b - n, b) === mark) {
+            edit.remove(b - n, b);
+            edit.remove(a, a + n);
+            edit.select(a, b - 2 * n);
+            return;
+        }
         edit.insert(b, mark);
         edit.insert(a, mark);
         if (a !== b)
-            edit.select(a + mark.length, b + mark.length);
+            edit.select(a + n, b + n);
         else
-            edit.cursorPosition = a + mark.length;
+            edit.cursorPosition = a + n;
+    }
+    function marked(edit, a, b, mark) {
+        const n = mark.length;
+        return a >= n && b + n <= edit.length && edit.getText(a - n, a) === mark && edit.getText(b, b + n) === mark;
+    }
+    // "clear": the selection without its marks and links; "case:upper", "case:lower", "case:title". One undo step
+    function rewriteSelection(i, a, b, how) {
+        if (a === b)
+            return;
+        const made = JSON.parse(FiliMarkdown.rewrite(blocks.get(i).text, a, b, how));
+        if (made.text === blocks.get(i).text)
+            return;
+        setFields(i, { text: made.text });
+        changed("struct", i);
+        Qt.callLater(() => {
+            const it = list.itemAtIndex(i);
+            if (it)
+                it.editItem.select(made.a, made.b);
+        });
+    }
+
+    // ---- Bar over a selection of text ------------------------------------------------------------------------
+    // {i, a, b} of the text selected in the block being edited, or null
+    property var textSel: null
+    // The mouse is still choosing: the bar waits for the release
+    property bool selecting: false
+    readonly property alias selectionBar: selBar
+    readonly property alias menu: contextMenu
+    function selectionMoved(i, edit) {
+        const on = edit.activeFocus && edit.selectionStart !== edit.selectionEnd && i < blocks.count
+            && sourceKinds.indexOf(blocks.get(i).kind) < 0;
+        if (on) {
+            textSel = { i: i, a: edit.selectionStart, b: edit.selectionEnd };
+            Qt.callLater(placeBar);
+        } else if (textSel && textSel.i === i) {
+            textSel = null;
+            turnMenu.visible = false;
+        }
+    }
+    // Above the start of the selection, or under its end when there is no room
+    function placeBar() {
+        const s = textSel, it = s ? list.itemAtIndex(s.i) : null;
+        if (!it)
+            return;
+        const edit = it.editItem;
+        const from = edit.positionToRectangle(s.a), to = edit.positionToRectangle(s.b);
+        const top = edit.mapToItem(ed, from.x, from.y), end = edit.mapToItem(ed, to.x, to.y + to.height);
+        const above = top.y - selBar.height - FiliTheme.space2;
+        selBar.x = Math.round(Math.max(FiliTheme.space2, Math.min(top.x - FiliTheme.space2, ed.width - selBar.width - FiliTheme.space2)));
+        selBar.y = Math.round(above >= FiliTheme.space2 ? above : end.y + FiliTheme.space2);
+    }
+    function kindName(i) {
+        const b = i >= 0 && i < blocks.count ? blocks.get(i) : null;
+        const x = b ? turnMenu.all.find(x => x.spec.kind === b.kind && (b.kind !== "heading" || x.spec.level === Math.min(b.level, 3))) : null;
+        return x ? x.label : "";
+    }
+    // The marks around the selection, shown pressed
+    function marksOn(s) {
+        const it = s ? list.itemAtIndex(s.i) : null;
+        return it ? ["**", "_", "~~", "==", "`"].filter(m => marked(it.editItem, s.a, s.b, m)).map(m => "mark:" + m) : [];
+    }
+    function runBar(id, item) {
+        const s = textSel;
+        const it = s ? list.itemAtIndex(s.i) : null;
+        if (!it)
+            return;
+        const under = item.mapToItem(ed, 0, item.height + FiliTheme.space2);
+        if (id === "turn") {
+            turnMenu.current = 0;
+            turnMenu.x = Math.max(8, Math.min(under.x, ed.width - turnMenu.width - 8));
+            turnMenu.y = Math.max(8, Math.min(under.y, ed.height - turnMenu.height - 8));
+            current = s.i;
+            turnMenu.visible = !turnMenu.visible;
+            return;
+        }
+        turnMenu.visible = false;
+        if (id === "more") {
+            openContextMenu(s.i, item.mapToItem(null, 0, item.height + FiliTheme.space1));
+            return;
+        }
+        menuTarget = { i: s.i, a: s.a, b: s.b, p: it.editItem.cursorPosition };
+        if (id === "case") {
+            menuRow = s.i;
+            contextMenu.open(under.x, under.y, [{ id: "case:upper", label: FiliHost.tr("UPPERCASE") },
+                { id: "case:lower", label: FiliHost.tr("lowercase") }, { id: "case:title", label: FiliHost.tr("Title Case") }]);
+            return;
+        }
+        runContext(id);
     }
 
     // The commands of the menu, on the block last edited (its own keys do the same while typing)
@@ -1499,6 +1627,7 @@ FocusScope {
 
     ListView {
         id: list
+        onContentYChanged: if (ed.textSel) Qt.callLater(ed.placeBar)
         anchors.fill: parent
         model: blocks
         clip: true

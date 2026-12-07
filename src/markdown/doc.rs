@@ -516,6 +516,122 @@ fn joins(b: &Block, next: &Block) -> bool {
     }
 }
 
+/// A selection of the text of a block rewritten: `how` is "clear" (without its marks and links, those around it too),
+/// "case:upper", "case:lower" or "case:title" (the address of a link keeps its letters). `a`, `b` and the returned
+/// selection count UTF-16 units, as a Qt text field does.
+pub fn rewrite(text: &str, a: usize, b: usize, how: &str) -> (String, usize, usize) {
+    let byte = |units: usize| {
+        let mut n = 0;
+        text.char_indices()
+            .find(|(_, c)| {
+                let here = n >= units;
+                n += c.len_utf16();
+                here
+            })
+            .map_or(text.len(), |(i, _)| i)
+    };
+    let (mut from, mut to) = (byte(a), byte(b));
+    if how == "clear" {
+        from = text[..from]
+            .trim_end_matches(['*', '_', '~', '=', '`', '['])
+            .len();
+        to = text.len()
+            - text[to..]
+                .trim_start_matches(['*', '_', '~', '=', '`', ']'])
+                .len();
+        if text[..to].ends_with(']') && text[to..].starts_with('(') {
+            to += text[to..].find(')').map_or(0, |end| end + 1);
+        }
+    }
+    let part = &text[from..to];
+    let made = match how {
+        "clear" => clear_marks(part),
+        _ => {
+            let mut out = String::new();
+            let mut rest = part;
+            while let Some(link) = rest.find("](") {
+                let end = rest[link..].find(')').map_or(rest.len(), |e| link + e + 1);
+                out.push_str(&recase(&rest[..link], how));
+                out.push_str(&rest[link..end]);
+                rest = &rest[end..];
+            }
+            out.push_str(&recase(rest, how));
+            out
+        }
+    };
+    let start = text[..from].encode_utf16().count();
+    let end = start + made.encode_utf16().count();
+    (
+        format!("{}{made}{}", &text[..from], &text[to..]),
+        start,
+        end,
+    )
+}
+
+fn recase(s: &str, how: &str) -> String {
+    match how {
+        "case:upper" => s.to_uppercase(),
+        "case:lower" => s.to_lowercase(),
+        "case:title" => {
+            let mut first = true;
+            s.to_lowercase()
+                .chars()
+                .map(|c| {
+                    if c.is_whitespace() || c == '-' {
+                        first = true;
+                    } else if first && c.is_alphanumeric() {
+                        first = false;
+                        return c.to_uppercase().collect();
+                    }
+                    c.to_string()
+                })
+                .collect()
+        }
+        _ => s.to_string(),
+    }
+}
+
+/// Without emphasis, strike, highlight, code and web links; `[[wikilinks]]` and the `_` inside a word stay
+fn clear_marks(s: &str) -> String {
+    let mut s = s.to_string();
+    let mut from = 0;
+    while let Some(mid) = s[from..].find("](").map(|i| from + i) {
+        let open = s[..mid].rfind('[');
+        let end = s[mid..].find(')').map(|i| mid + i);
+        match (open, end) {
+            (Some(open), Some(end)) => {
+                s.replace_range(mid..=end, "");
+                s.remove(open);
+                from = mid - 1;
+            }
+            _ => from = mid + 2,
+        }
+    }
+    for mark in ["**", "~~", "==", "`", "*"] {
+        s = s.replace(mark, "");
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let word = |i: Option<usize>| {
+        i.and_then(|i| chars.get(i))
+            .is_some_and(|c| c.is_alphanumeric())
+    };
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '_' {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        let end = i + chars[i..].iter().take_while(|&&c| c == '_').count();
+        if word(i.checked_sub(1)) && word(Some(end)) {
+            out.extend(&chars[i..end]);
+        }
+        i = end;
+    }
+    out
+}
+
 /// Inline Markdown of a block as the rich text a Qt Text item shows (the subset of HTML it knows): emphasis, strike, code,
 /// links and `[[wikilinks]]`, `==highlight==`, `#tags` in the accent colour. Hard breaks as Obsidian shows them.
 pub fn inline_html(text: &str, accent: &str, days: bool) -> String {
@@ -922,6 +1038,33 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(strip(&again), strip(&d));
+    }
+
+    #[test]
+    fn a_selection_is_cleared_or_recased() {
+        let done = |t: &str, a, b, how| rewrite(t, a, b, how);
+        assert_eq!(
+            done("a **bold** b", 4, 8, "clear"),
+            ("a bold b".into(), 2, 6)
+        );
+        assert_eq!(
+            done("[Void](https://v.org) x", 1, 5, "clear"),
+            ("Void x".into(), 0, 4)
+        );
+        assert_eq!(
+            done("_it_ snake_case [[Note]]", 0, 24, "clear").0,
+            "it snake_case [[Note]]"
+        );
+        // The positions are UTF-16: the emoji counts for two
+        assert_eq!(done("🙂 été", 3, 6, "case:upper"), ("🙂 ÉTÉ".into(), 3, 6));
+        assert_eq!(
+            done("see [a b](http://X/y) now", 0, 25, "case:upper").0,
+            "SEE [A B](http://X/y) NOW"
+        );
+        assert_eq!(
+            done("**l'été** à-venir", 0, 17, "case:title").0,
+            "**L'été** À-Venir"
+        );
     }
 
     #[test]

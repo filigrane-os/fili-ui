@@ -2,6 +2,8 @@
 
 ## 0.25.0
 
+- A bar over a selection of text in `FiliBlockEditor` (`FiliSelectionBar`): turn into, bold, italic, strike,
+  highlight, code, links, change of case, clear formatting. Ctrl+B, Ctrl+I and Ctrl+E now remove a mark already there.
 - `FiliBlockTable` (new, editor feature): a Markdown table of a note is a grid of cells in `FiliBlockEditor`, typed in
   place. Tab and Enter move on (at the last cell they add a row), Up and Down leave the table at its edges, Escape selects
   the block, "+" at the right and at the bottom add a column and a row, a right click opens Insert Row/Column, Delete and

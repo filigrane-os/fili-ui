@@ -92,6 +92,7 @@ fn main() {
         "FiliBlockMenu",
         "FiliBlockProperties",
         "FiliBlockTable",
+        "FiliSelectionBar",
     ];
     let with_editor = std::env::var_os("CARGO_FEATURE_EDITOR").is_some();
     if with_editor {
