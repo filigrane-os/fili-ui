@@ -73,6 +73,11 @@ pub mod qobject {
         // A line that is only an embed, as JSON (insert::Embed), "" else
         #[qinvokable]
         fn embed(self: &FiliMarkdown, line: &QString) -> QString;
+        // The embed with another size; a line that is only a link to a person, an event or a conversation, as JSON
+        #[qinvokable]
+        fn resized(self: &FiliMarkdown, line: &QString, width: i32, height: i32) -> QString;
+        #[qinvokable]
+        fn card(self: &FiliMarkdown, line: &QString) -> QString;
         // The front matter as a list of properties, and one change made to it
         #[qinvokable]
         fn properties(self: &FiliMarkdown, text: &QString) -> QString;
@@ -202,6 +207,17 @@ impl qobject::FiliMarkdown {
             &how.to_string(),
         );
         QString::from(&serde_json::json!({ "text": text, "a": a, "b": b }).to_string())
+    }
+
+    pub fn resized(&self, line: &QString, width: i32, height: i32) -> QString {
+        let (w, h) = (width.max(0) as u32, height.max(0) as u32);
+        QString::from(&insert::resized(&line.to_string(), w, h))
+    }
+
+    pub fn card(&self, line: &QString) -> QString {
+        let card = insert::card(&line.to_string());
+        let json = card.and_then(|c| serde_json::to_string(&c).ok());
+        QString::from(&json.unwrap_or_default())
     }
 
     pub fn web_address(&self, text: &QString) -> QString {

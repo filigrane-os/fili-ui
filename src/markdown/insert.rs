@@ -85,8 +85,9 @@ pub struct Embed {
     pub name: String,
     /// "image", "audio", "video", "pdf" or "file"
     pub kind: &'static str,
-    /// `|300`: the width asked for, 0 when none
+    /// `|300`, `|300x200`, `|x200`: the size asked for, 0 when none
     pub width: u32,
+    pub height: u32,
     /// `#page=3`: the page of a PDF, 0 when none
     pub page: u32,
     /// On the web: nothing is fetched without a click
@@ -126,10 +127,62 @@ fn percent_decoded(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// "300" or "300x200": the width
-fn width_of(s: &str) -> Option<u32> {
-    let w = s.split_once('x').map_or(s, |(w, _)| w);
-    w.trim().parse().ok()
+/// "300", "300x200" or "x200": width and height, 0 for the one not said
+fn size_of(s: &str) -> Option<(u32, u32)> {
+    let number = |n: &str| n.trim().parse::<u32>().ok();
+    match s.split_once('x') {
+        Some((w, h)) if w.trim().is_empty() => Some((0, number(h)?)),
+        Some((w, h)) => Some((number(w)?, number(h)?)),
+        None => Some((number(s)?, 0)),
+    }
+}
+
+/// The embed `line` with another size (0, 0: none). Lines that are not an embed come back as they are
+pub fn resized(line: &str, width: u32, height: u32) -> String {
+    if embed(line).is_none() {
+        return line.to_string();
+    }
+    let size = match (width, height) {
+        (0, 0) => String::new(),
+        (w, 0) => format!("|{w}"),
+        (0, h) => format!("|x{h}"),
+        (w, h) => format!("|{w}x{h}"),
+    };
+    let line = line.trim();
+    if let Some(inside) = line.strip_prefix("![[").and_then(|l| l.strip_suffix("]]")) {
+        let target = inside.split_once('|').map_or(inside, |(t, _)| t);
+        return format!("![[{target}{size}]]");
+    }
+    let Some((label, rest)) = line.strip_prefix("![").and_then(|l| l.split_once("](")) else {
+        return line.to_string();
+    };
+    let label = match label.rsplit_once('|') {
+        Some((l, s)) if size_of(s).is_some() => l,
+        _ => label,
+    };
+    format!("![{label}{size}]({rest}")
+}
+
+/// A line that is only a link to a person, an event or a conversation: drawn as a card
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Card {
+    pub label: String,
+    pub target: String,
+}
+
+pub fn card(line: &str) -> Option<Card> {
+    let rest = line.trim().strip_prefix('[')?.strip_suffix(')')?;
+    let (label, target) = rest.split_once("](")?;
+    let known = ["agenda:", "conversation:", "mailto:", "tel:"]
+        .iter()
+        .any(|s| target.starts_with(s));
+    if !known || label.contains(['[', ']']) || target.contains(['(', ')', ' ']) {
+        return None;
+    }
+    Some(Card {
+        label: label.to_string(),
+        target: target.to_string(),
+    })
 }
 
 /// The embed a line is, or `None`: `![[file#page=3|300]]` (a note embedded in a note is not one: it has no extension),
@@ -139,7 +192,7 @@ pub fn embed(line: &str) -> Option<Embed> {
     if line.contains('\n') {
         return None;
     }
-    let (target, label, width, wiki) =
+    let (target, label, size, wiki) =
         if let Some(inside) = line.strip_prefix("![[").and_then(|l| l.strip_suffix("]]")) {
             if inside.contains("[[") || inside.contains("]]") {
                 return None;
@@ -148,7 +201,7 @@ pub fn embed(line: &str) -> Option<Embed> {
             (
                 target.trim().to_string(),
                 String::new(),
-                width_of(size),
+                size_of(size),
                 true,
             )
         } else {
@@ -163,7 +216,7 @@ pub fn embed(line: &str) -> Option<Embed> {
                 None => address.split_once(" \"").map_or(address, |(a, _)| a),
             };
             let (label, size) = match label.rsplit_once('|') {
-                Some((l, s)) if width_of(s).is_some() => (l, width_of(s)),
+                Some((l, s)) if size_of(s).is_some() => (l, size_of(s)),
                 _ => (label, None),
             };
             (address.to_string(), label.to_string(), size, false)
@@ -206,7 +259,8 @@ pub fn embed(line: &str) -> Option<Embed> {
         name: if label.is_empty() { file } else { label },
         target: path,
         kind,
-        width: width.unwrap_or(0),
+        width: size.map_or(0, |s| s.0),
+        height: size.map_or(0, |s| s.1),
         page,
         web,
     })
@@ -293,5 +347,27 @@ mod tests {
         ] {
             assert_eq!(embed(no), None, "{no}");
         }
+    }
+
+    #[test]
+    fn sizes() {
+        let size = |l: &str| embed(l).map(|e| (e.width, e.height));
+        assert_eq!(size("![[a.png|300x200]]"), Some((300, 200)));
+        assert_eq!(size("![[a.mp4|x200]]"), Some((0, 200)));
+        assert_eq!(size("![pic|40x30](a.png)"), Some((40, 30)));
+        assert_eq!(resized("![[a.png|300]]", 120, 0), "![[a.png|120]]");
+        assert_eq!(resized("![[a.pdf#page=2]]", 300, 400), "![[a.pdf#page=2|300x400]]");
+        assert_eq!(resized("![pic|40](a%20b.png)", 0, 0), "![pic](a%20b.png)");
+        assert_eq!(resized("![a|b](c.png)", 9, 0), "![a|b|9](c.png)");
+        assert_eq!(resized("words", 9, 0), "words");
+    }
+
+    #[test]
+    fn cards() {
+        assert_eq!(card("[Review, 2026-12-09](agenda:2026-12-09#a)").unwrap().target, "agenda:2026-12-09#a");
+        assert_eq!(card(" [@Ann](mailto:ann@example.org) ").unwrap().label, "@Ann");
+        assert!(card("see [@Ann](mailto:ann@example.org)").is_none());
+        assert!(card("[a](https://example.org)").is_none());
+        assert!(card("[a](tel:1) [b](tel:2)").is_none());
     }
 }

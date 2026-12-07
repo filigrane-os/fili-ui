@@ -43,6 +43,16 @@ Item {
         const e = FiliMarkdown.embed(model.text);
         return e === "" ? null : JSON.parse(e);
     }
+    // A line that is only a link to a person, an event or a conversation: a card, once the host knows what it is
+    readonly property var link: {
+        if (kind !== "para" || editing || !editor.cardFor || String(model.text).trim().charAt(0) !== "[")
+            return null;
+        const c = FiliMarkdown.card(model.text);
+        return c === "" ? null : JSON.parse(c);
+    }
+    readonly property var card: link && editor.embedRev >= 0 ? editor.cardFor(link.target) : null
+    // Drawn as something else than its text
+    readonly property bool drawn: embed !== null || card !== null
 
     // A change made by the editor (merge, conversion, undo) reaches the TextEdit; its own typing is already there
     readonly property string source: model.text
@@ -261,7 +271,7 @@ Item {
                     id: textBox
                     visible: !row.properties && !row.gridded
                     width: parent.width
-                    height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : row.embed ? embedLoader.height : preview.contentHeight)
+                    height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : row.embed ? embedLoader.height : row.card ? cardLoader.height : preview.contentHeight)
 
                     // Marker of a list item: dot, number, checkbox
                     Item {
@@ -377,8 +387,8 @@ Item {
                     Text {
                         id: preview
                         width: parent.width
-                        visible: !row.editing && !row.mono && !row.embed
-                        text: row.mono || row.embed ? "" : FiliMarkdown.html(row.model.text, FiliTheme.accentColor.toString(), row.editor.linkDays)
+                        visible: !row.editing && !row.mono && !row.drawn
+                        text: row.mono || row.drawn ? "" : FiliMarkdown.html(row.model.text, FiliTheme.accentColor.toString(), row.editor.linkDays)
                         textFormat: Text.RichText
                         wrapMode: Text.Wrap
                         color: row.textColor
@@ -398,9 +408,26 @@ Item {
                         height: item ? item.implicitHeight : 0
                         sourceComponent: FiliEmbed {
                             width: embedLoader.width
-                            what: row.embed || ({ kind: "file", name: "", target: "", width: 0, page: 0, web: false })
+                            what: row.embed || ({ kind: "file", name: "", target: "", width: 0, height: 0, page: 0, web: false })
                             path: row.editor.embedRev >= 0 && !what.web ? row.editor.embedPath(what.target) : ""
+                            preview: row.editor.previewFor && path !== "" && row.editor.embedRev >= 0 && (what.kind === "pdf" || what.kind === "video")
+                                ? row.editor.previewFor(what, path) : ""
+                            player: row.editor.player
                             onOpened: row.editor.openEmbedded(what, path)
+                            onResized: (w, h) => row.editor.resizeEmbed(row.index, w, h)
+                        }
+                    }
+                    Loader {
+                        id: cardLoader
+                        width: parent.width
+                        z: 2
+                        active: row.card !== null
+                        visible: active
+                        height: item ? item.implicitHeight : 0
+                        sourceComponent: FiliLinkCard {
+                            width: cardLoader.width
+                            what: row.card || ({})
+                            onOpened: row.editor.followLink(row.link.target)
                         }
                     }
                     // A press on the rich text starts editing at that place; the drag that follows selects
@@ -414,13 +441,8 @@ Item {
                             // A click on a link of the rich text opens it: the web, mail and a message in their application, a link to a
                             // note ([[name]], or a relative one) through the editor
                             const link = row.editing ? "" : preview.linkAt(mouse.x, mouse.y);
-                            // A thing of another application: the host opens it
-                            if (/^(agenda|conversation):/.test(link)) {
-                                row.editor.openLink(link);
-                                return;
-                            }
-                            if (/^(https?|mailto|tel|message):/.test(link)) {
-                                Qt.openUrlExternally(link);
+                            if (/^(agenda|conversation|https?|mailto|tel|message):/.test(link)) {
+                                row.editor.followLink(link);
                                 return;
                             }
                             // A day, a person (the application opens them), a file of the computer
@@ -444,7 +466,7 @@ Item {
                             }
                             row.editor.clearSelection();
                             edit.forceActiveFocus();
-                            from = row.embed ? edit.length : edit.positionAt(mouse.x, mouse.y);
+                            from = row.drawn ? edit.length : edit.positionAt(mouse.x, mouse.y);
                             edit.cursorPosition = from;
                         }
                         onPositionChanged: mouse => { if (pressed) edit.select(from, edit.positionAt(mouse.x, mouse.y)); }

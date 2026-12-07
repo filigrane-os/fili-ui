@@ -79,6 +79,13 @@ FocusScope {
     property var openEmbed: null
     // Raised when files appear: the embeds look again
     property int embedRev: 0
+    // A picture of a PDF page or of a video (function: (embed, path) → file, "" while there is none: raise embedRev)
+    property var previewFor: null
+    // Plays audio and video in the note: an Item with `source` (path) and `video`. Without it a click opens the file
+    property Component player: null
+    // What the card of a link shows (function: target → {title, subtitle, lines, picture, day, month}, null while unknown:
+    // raise embedRev). Without it the link stays text
+    property var cardFor: null
     property var meta: ({ lead: "", no_final_newline: false })
     property int uidSeq: 0
 
@@ -1712,7 +1719,9 @@ FocusScope {
         if (i < 0)
             i = blocks.count - 1;
         const b = blocks.get(i), source = sourceKinds.indexOf(b.kind) >= 0 || b.kind === "rule";
-        if (lines.length === 1 && !source && !place.own && FiliMarkdown.embed(lines[0]) === "") {
+        // A card on an empty line is a block like an embed: the cursor goes on below it
+        const alone = b.kind === "para" && b.text === "" && cardFor !== null && FiliMarkdown.card(lines[0]) !== "";
+        if (lines.length === 1 && !source && !place.own && !alone && FiliMarkdown.embed(lines[0]) === "") {
             const pos = Math.max(0, Math.min(place.pos, b.text.length));
             replaceRange(i, pos, pos, lines[0]);
             return true;
@@ -1807,6 +1816,20 @@ FocusScope {
             return resolveFile(target);
         const file = target.startsWith("/") ? target : path.slice(0, path.lastIndexOf("/") + 1) + target;
         return path !== "" && FiliMarkdown.stamp(file) !== "" ? file : "";
+    }
+    function resizeEmbed(i, width, height) {
+        const line = FiliMarkdown.resized(blocks.get(i).text, width, height);
+        if (line === blocks.get(i).text)
+            return;
+        setFields(i, { text: line });
+        changed("struct", i);
+    }
+    // A thing of another application: the host opens it; the web and mail, their application
+    function followLink(target) {
+        if (/^(agenda|conversation):/.test(target))
+            openLink(target);
+        else
+            Qt.openUrlExternally(target);
     }
     function openEmbedded(what, file) {
         if (what.web)

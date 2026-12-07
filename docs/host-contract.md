@@ -62,7 +62,10 @@ state of the file.
 | `importsFiles` | files dropped, or a picture pasted, give `insertRequested("files" or "clipboard-image", urls, ticket)`; without it a dropped file is a `file:` link |
 | `rowSources` (`"@"`, `"#"`, `"heading"`), `rowsRequested(trigger, query, ticket)` | completion rows from the host; for `"heading"` the query is `Note#typed` |
 | `resolveFile` (function: target → path) | the file an embed names; without it, a file beside the note |
-| `openEmbed` (function: embed, path), `embedRev` | opening a card or a picture (`embed.page` for a PDF); raise `embedRev` when files appear |
+| `openEmbed` (function: embed, path), `embedRev` | opening a card or a picture (`embed.page` for a PDF); raise `embedRev` when files, previews or card data appear |
+| `previewFor` (function: embed, path → file) | the picture of a video or of a PDF page, `""` while it is being made |
+| `player` (Component: `source`, `video`) | plays audio and video in the note, created on a click only |
+| `cardFor` (function: target → `{title, subtitle, lines, picture, day, month, icon}`) | a line that is only an `agenda:`, `conversation:`, `mailto:` or `tel:` link is a card; `null` keeps the text |
 
 **Inserting**: the host answers `rowsRequested` with `offerRows(ticket, [{group, label, hint, insert}])` and
 `insertRequested` with `insertAt(ticket, markdown)`, at once or later (commands of other applications run off the

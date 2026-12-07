@@ -66,6 +66,7 @@ FiliSelectionBar 1.0 FiliSelectionBar.qml
 FiliLinkField 1.0 FiliLinkField.qml
 FiliInsertPicker 1.0 FiliInsertPicker.qml
 FiliEmbed 1.0 FiliEmbed.qml
+FiliLinkCard 1.0 FiliLinkCard.qml
 FiliChip 1.0 FiliChip.qml
 FiliPropertyTypes 1.0 FiliPropertyTypes.qml
 FiliOptionPicker 1.0 FiliOptionPicker.qml
