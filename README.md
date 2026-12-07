@@ -19,7 +19,7 @@ Status: 0.4.0. See `docs/inventory.md` for what the applications copied by hand 
 | Pictures, icons, loader | `FiliIcon` (121 line icons), `FiliAvatar`, `FiliSpinner` (the logo's veils) |
 | Image editor | `FiliToolStrip` (tools and colours), `FiliOptionsBar`, `FiliDock` with `FiliDockGroup` (tabbed panels), `FiliCurveEditor` (the Curves graph), `FiliLayerRow` (eye, thumbnail, kind) |
 | Window anatomy | `FiliHeader`, `FiliNavCapsule`, `FiliSidebar`, `FiliSidebarSection`, `FiliSidebarRow`, `FiliTabBar`, `FiliFooter` |
-| Scrolling, focus, window actions | `KineticScroll`, `FiliScrollBar`, `FocusRing`, `WindowGlyph` |
+| Scrolling, focus, window actions | `KineticScroll`, `FiliScrollBar`, `FiliHScrollBar`, `FocusRing`, `WindowGlyph` |
 
 ```qml
 import Fili.UI

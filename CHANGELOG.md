@@ -1,11 +1,15 @@
 # Changelog
 
-## 0.26.0
+## 0.27.0
 
 - `fili_ui::share` (`available`, `protocols`, `peers`, `send`): the Rust side of `FiliShareSheet`, so an application that
   adds "Share…" only wires it to Qt.
 - `fili_ui::share::draft`: writes what is not a file yet (an event, a contact) to a private folder of the cache, kept a
   week.
+
+## 0.26.0
+
+- `FiliHScrollBar`: horizontal scroll bar for a view that scrolls sideways (Casier's column view).
 
 ## 0.25.0
 
