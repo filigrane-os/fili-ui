@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.25.0
+## 0.28.0
 
 - Fixed: the block being edited in `FiliBlockEditor` was drawn again without end, using the processor at rest.
 - A bar over a selection of text in `FiliBlockEditor` (`FiliSelectionBar`): turn into, bold, italic, strike,
@@ -15,6 +15,28 @@
   split, background colours (both in the Fili Layout annotation `<!-- fili: … -->` above the table), move, sort, copy and paste as
   tabs, delete. `insertTable(i)` on the editor, "Table" in the "/" menu, "Insert Table" in the context menu.
 - `FiliMenu`: an entry may carry a colour (`swatch`).
+
+## 0.27.0
+
+- `fili_ui::share` (`available`, `protocols`, `peers`, `send`): the Rust side of `FiliShareSheet`, so an application that
+  adds "Share…" only wires it to Qt.
+- `fili_ui::share::draft`: writes what is not a file yet (an event, a contact) to a private folder of the cache, kept a
+  week.
+
+## 0.26.0
+
+- `FiliHScrollBar`: horizontal scroll bar for a view that scrolls sideways (Casier's column view).
+
+## 0.25.0
+
+- `FiliShareSheet` names no application any more: it shows the `hint` each destination declares and hides those whose
+  `accepts` does not cover the selected files. A `draft` destination opens with the files: its button reads "Open in %1"
+  and `sent` is not emitted for it. New strings for the host's translations: "Open in %1", "%1 opens with the selection.",
+  "Nothing to choose in %1 yet.".
+
+## 0.24.1
+
+- `FiliIcon`: `columns` (a square with two vertical bars, for a column view switch).
 
 ## 0.24.0
 

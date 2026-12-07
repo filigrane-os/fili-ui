@@ -20,6 +20,7 @@ fn main() {
         "FocusRing",
         "KineticScroll",
         "FiliScrollBar",
+        "FiliHScrollBar",
         "FiliButton",
         "FiliIconButton",
         "WindowGlyph",
