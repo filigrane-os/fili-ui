@@ -42,6 +42,7 @@ Item {
     FiliPaneDrop { id: drop; anchors.fill: stack; view: one }
     FiliPaneTools { id: tools; x: 600; y: 10 }
     SignalSpy { id: splitSpy; target: tools; signalName: "splitRequested" }
+    SignalSpy { id: closeSpy; target: tools; signalName: "closeRequested" }
     SignalSpy { id: movedSpy; target: lines; signalName: "moved" }
 
     TestCase {
@@ -189,7 +190,7 @@ Item {
             const moved = [];
             const f = (x, y) => moved.push(x);
             tools.dragMoved.connect(f);
-            const gx = tools.width - 4 - 12;
+            const gx = tools.width - 4 - 28 - 4 - 12;
             mousePress(tools, gx, 14);
             mouseMove(tools, gx + 2, 14);
             compare(moved.length, 0);
@@ -199,6 +200,16 @@ Item {
             verify(tools.dragging);
             mouseRelease(tools, gx + 60, 14);
             tools.dragMoved.disconnect(f);
+        }
+        function test_tools_close() {
+            tools.closable = true;
+            const w = tools.width;
+            mouseClick(tools, w - 4 - 14, 14);
+            compare(closeSpy.count, 1);
+            tools.closable = false;
+            tryVerify(() => tools.width < w);
+            tools.closable = true;
+            tryCompare(tools, "width", w);
         }
     }
 }

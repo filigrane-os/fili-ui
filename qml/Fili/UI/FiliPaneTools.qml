@@ -1,5 +1,6 @@
-// The tools of a pane, laid at its top right while the pointer is over it: Split Right, Split Down, and a grip that
-// moves the pane with the mouse (FiliPaneDrop shows where it would go). The owner shows them (`opacity`, from its own
+// The tools of a pane, laid at its top right while the pointer is over it: Split Right, Split Down, a grip that
+// moves the pane with the mouse (FiliPaneDrop shows where it would go) and Close Pane (hidden when `closable` is false,
+// as for the last pane of a tab). The owner shows them (`opacity`, from its own
 // hover plus `hovered` here: a handler of their own on each pane costs CPU at rest) and decides what a drop does.
 // The grip reports the pointer in window coordinates once it moved past a few pixels.
 import QtQuick
@@ -10,11 +11,14 @@ Rectangle {
 
     // The grip shows (a pane that can go somewhere else)
     property bool movable: true
+    // The close button shows (a pane that can go away)
+    property bool closable: true
     // The pointer is over one of the tools
-    readonly property bool hovered: splitRight.containsMouse || splitDown.containsMouse || grip.containsMouse
+    readonly property bool hovered: splitRight.containsMouse || splitDown.containsMouse || grip.containsMouse || close.containsMouse
     // The grip is held: keep the tools on screen meanwhile (hiding the grip would end the drag)
     readonly property bool dragging: grip.pressed
     signal splitRequested(string dir)
+    signal closeRequested()
     signal dragMoved(real x, real y)
     signal dragEnded()
     signal dragCanceled()
@@ -90,6 +94,13 @@ Rectangle {
                 onEntered: tip(true)
                 onExited: tip(false)
             }
+        }
+        FiliIconButton {
+            id: close
+            visible: tools.closable
+            name: "x"
+            tip: FiliHost.tr("Close Pane")
+            onClicked: tools.closeRequested()
         }
     }
 }
