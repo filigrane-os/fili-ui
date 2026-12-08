@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0
+
+- `FiliIcon`: a "pin" icon (pinned tabs).
+
 ## 0.31.0
 
 - Block editor: web links (a small card from "/", the selection bar, the context menu and Ctrl+K, `addLink()`; an
