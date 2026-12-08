@@ -1,11 +1,15 @@
 # Changelog
 
-## 0.32.0
+## 0.33.0
 
 - Block editor: a media or a card can float left or right and the following blocks run beside it (context menu,
   `floatCurrent(side)`), read and written as `<!-- fili: float=right width=40% -->`; dragging its corner changes its
   share of the column.
 - New texts to translate: "Float Left", "Float Right", "No Float".
+
+## 0.32.0
+
+- `FiliIcon`: a "pin" icon (pinned tabs).
 
 ## 0.31.0
 
