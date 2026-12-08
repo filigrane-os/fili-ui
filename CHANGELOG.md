@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0
+
+- `FiliPaneTools`: a Close Pane button (×) after the grip, which emits `closeRequested()`; `closable: false` hides it
+  (the last pane of a tab).
+- New text to translate: "Close Pane".
+
 ## 0.33.0
 
 - Block editor: a media or a card can float left or right and the following blocks run beside it (context menu,
