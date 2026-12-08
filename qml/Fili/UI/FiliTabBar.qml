@@ -8,9 +8,13 @@
 //    its model). Keyboard: Ctrl+Shift+Left / Right.
 //  - close: the × that shows on hover and on the current tab, a middle click, or Delete; `closeRequested(index)`.
 //  - detach: drag it far from the bar (it turns half transparent) and release: `detachRequested(index)`, the owner makes a window of it.
+//    Before that, `dropInto(index, x, y)` (a function, window coordinates) may take the tab where it was let go, such as a split of
+//    the owner's view; `tabDragMoved(index, x, y)` follows the pointer meanwhile (to show where it would go), `tabDragEnded()` after.
 //  - many tabs: below 80 each the row scrolls with the wheel (`overflows`) and keeps the current tab in view.
 //  - also: `contextRequested(index, x, y)` on right click, `addRequested()` for the + button (`addable`), files dragged over a tab
 //    (`tabDropped(index, drop)`; hovering one for `springDelay` ms selects it, so the target can be chosen in the view).
+//  - something of the owner dragged over the row (such as a pane): `indexAt(x, y)` (window coordinates) says which tab is under the
+//    pointer (`count` past the last one, -1 off the row) and `dropTarget` marks it (`count`: the + button or the space after the tabs).
 // model = [label, …] or [{ label, count, icon, iconColor, spin, closable }, …] (`count`: a muted figure after the label, such as unread
 // messages; `icon`: the name of a FiliIcon shown before the label, in `iconColor` (a colour, `textSecondary` by default), turning
 // while `spin` is true and the window is active: a command running, a conversation loading; `dots`: colours of small discs shown
@@ -27,6 +31,16 @@ Rectangle {
     property bool detachable: true
     property bool addable: false
     property int springDelay: 700
+    // function(index, x, y): true when the owner takes the tab let go far from the bar at that point of the window (no detach then)
+    property var dropInto: null
+    // A tab (or `count`: the end of the row) marked as the target of something dragged over the row; -1 none
+    property int dropTarget: -1
+    function indexAt(x, y) {
+        const p = strip.mapFromItem(null, x, y);
+        if (!visible || p.y < 0 || p.y > bar.height || p.x < 0 || p.x > strip.width)
+            return -1;
+        return Math.max(0, Math.min(count, Math.floor((p.x + scrollX) / slot)));
+    }
     signal tabClicked(int index)
     signal closeRequested(int index)
     signal detachRequested(int index)
@@ -34,6 +48,8 @@ Rectangle {
     signal addRequested()
     signal contextRequested(int index, real x, real y)
     signal tabDropped(int index, var drop)
+    signal tabDragMoved(int index, real x, real y)
+    signal tabDragEnded()
 
     // The tab picked up and the place it would take (-1: no drag), the sideways move of the picked tab, and whether it is far
     // enough from the bar to become a window
@@ -112,8 +128,8 @@ Rectangle {
                 height: strip.height
                 z: picked ? 10 : 0
                 opacity: picked && bar.leaving ? 0.45 : picked ? 0.9 : 1
-                color: current ? FiliTheme.selection : area.containsMouse || drop.containsDrag ? FiliTheme.hoverFill : "transparent"
-                border.width: drop.containsDrag ? 1 : 0
+                color: current ? FiliTheme.selection : area.containsMouse || drop.containsDrag || bar.dropTarget === index ? FiliTheme.hoverFill : "transparent"
+                border.width: drop.containsDrag || bar.dropTarget === index ? 1 : 0
                 border.color: FiliTheme.accentColor
                 activeFocusOnTab: true
                 Accessible.role: Accessible.PageTab
@@ -244,7 +260,9 @@ Rectangle {
                         // Stays in the row: from the first to the last tab
                         bar.dragDx = Math.max(-tab.index * bar.slot, Math.min((bar.count - 1 - tab.index) * bar.slot, dx));
                         bar.dragTo = Math.max(0, Math.min(bar.count - 1, tab.index + Math.round(bar.dragDx / bar.slot)));
-                        bar.leaving = bar.detachable && outside(e);
+                        bar.leaving = (bar.detachable || !!bar.dropInto) && outside(e);
+                        const p = area.mapToItem(null, e.x, e.y);
+                        bar.tabDragMoved(tab.index, p.x, p.y);
                     }
                     onReleased: e => {
                         if (bar.dragFrom !== tab.index)
@@ -254,9 +272,13 @@ Rectangle {
                         bar.dragTo = -1;
                         bar.dragDx = 0;
                         bar.leaving = false;
-                        if (detach)
+                        bar.tabDragEnded();
+                        const p = area.mapToItem(null, e.x, e.y);
+                        if (detach && bar.dropInto && bar.dropInto(from, p.x, p.y))
+                            return;
+                        if (detach && bar.detachable)
                             bar.detachRequested(from);
-                        else if (to !== from)
+                        else if (!detach && to !== from)
                             bar.reordered(from, to);
                     }
                     onCanceled: {
@@ -264,6 +286,7 @@ Rectangle {
                         bar.dragTo = -1;
                         bar.dragDx = 0;
                         bar.leaving = false;
+                        bar.tabDragEnded();
                     }
                     onClicked: e => {
                         if (wasDrag) {
@@ -307,7 +330,9 @@ Rectangle {
             x: bar.count * bar.slot - bar.scrollX
             width: 36
             height: strip.height
-            color: addArea.containsMouse ? FiliTheme.surfaceHover : "transparent"
+            color: addArea.containsMouse || bar.dropTarget === bar.count ? FiliTheme.surfaceHover : "transparent"
+            border.width: bar.dropTarget === bar.count ? 1 : 0
+            border.color: FiliTheme.accentColor
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: "New tab"

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.29.0
+## 0.31.0
 
 - Block editor: web links (a small card from "/", the selection bar, the context menu and Ctrl+K, `addLink()`; an
   address pasted over words makes them a link), embeds (a line that is only `![[…]]` or `![](…)` is drawn as a picture or
@@ -11,6 +11,21 @@
   person, an event or a conversation is a card (`cardFor`, `FiliLinkCard`).
 - New texts to translate: "Play", "Open", "Insert", "Web Link", "People", "New tag", "Address (https://…)", "Title", "File not found",
   "On the web, click to show", "Page %1".
+
+## 0.30.0
+
+- Panes, from Aéroport, for any application: `FiliSplitView` (a tree of splits whose leaves are the application's own
+  items: layout, keyboard, zoom, neighbours, resize, graft, swap, take, save and restore; a pane moved to another view
+  outlives the one it left), `FiliSplitDividers` (draws and drags the dividers), `FiliPaneTools` (Split Right, Split
+  Down and a grip that moves the pane) and `FiliPaneDrop` (the half a dragged pane would take, the new-tab band, the
+  label under the pointer). The application decides what a drop does.
+
+## 0.29.0
+
+- `FiliTabBar`: a tab let go far from the bar can be taken by the owner instead of detached (`dropInto(index, x, y)`, a
+  function returning true), with `tabDragMoved(index, x, y)` and `tabDragEnded()` to show where it would go meanwhile.
+  `indexAt(x, y)` and `dropTarget` let the owner drag its own things over the row (a tab, or the space after the tabs, is
+  marked as the target).
 
 ## 0.28.0
 
