@@ -106,6 +106,54 @@ FocusScope {
     readonly property int columnWidth: Math.min(list.width - 2 * 64, 760)
     readonly property int columnX: Math.round((list.width - columnWidth) / 2)
 
+    // The rows floating on a side
+    property var floatRows: []
+    function setFloat(row, on) {
+        const at = floatRows.indexOf(row);
+        if (on === (at >= 0))
+            return;
+        const rows = floatRows.slice();
+        if (on)
+            rows.push(row);
+        else
+            rows.splice(at, 1);
+        floatRows = rows;
+    }
+    // What the floats above the block `i`, whose top is `y`, take of each side, and where the lowest one ends
+    function floatsAt(i, y) {
+        let left = 0, right = 0, bottom = 0;
+        for (const row of floatRows) {
+            if (!row || row.index >= i || row.floatBottom <= y)
+                continue;
+            bottom = Math.max(bottom, row.floatBottom);
+            if (row.side === "left")
+                left = Math.max(left, row.floatWidth + row.floatGap);
+            else
+                right = Math.max(right, row.floatWidth + row.floatGap);
+        }
+        return { left: left, right: right, bottom: bottom };
+    }
+    // The media or card a block is, with where it floats, or null
+    function floatable(i) {
+        if (i < 0 || i >= blocks.count || blocks.get(i).kind !== "para")
+            return null;
+        const p = JSON.parse(FiliMarkdown.placed(blocks.get(i).text));
+        return FiliMarkdown.embed(p.body) !== "" || FiliMarkdown.card(p.body) !== "" ? p : null;
+    }
+    function floatBlock(i, side) {
+        if (!floatable(i))
+            return;
+        const text = FiliMarkdown.floated(blocks.get(i).text, side, 0);
+        if (text === blocks.get(i).text)
+            return;
+        setFields(i, { text: text });
+        changed("struct", i);
+    }
+
+    function floatCurrent(side) {
+        floatBlock(blockMode ? selFrom : current, side);
+    }
+
     readonly property var fields: ["kind", "text", "level", "indent", "depth", "marker", "number", "checked", "lang", "fence", "title", "fold", "blanks", "raw", "dirty"]
     readonly property var listKinds: ["bullet", "number", "todo"]
     readonly property var sourceKinds: ["code", "table", "front"]
@@ -787,8 +835,18 @@ FocusScope {
             { id: "delete", label: FiliHost.tr("Delete Block"), danger: true });
         return list;
     }
-    function blockEntries() {
+    function floatEntries() {
+        const p = selFrom === selTo ? floatable(selFrom) : null;
+        if (!p)
+            return [];
         return [
+            { id: "float:left", label: FiliHost.tr("Float Left") },
+            { id: "float:right", label: FiliHost.tr("Float Right") },
+            { id: "float:none", label: FiliHost.tr("No Float") }
+        ].filter(e => e.id !== "float:" + (p.side || "none")).concat([{ separator: true }]);
+    }
+    function blockEntries() {
+        return floatEntries().concat([
             { id: "block-cut", label: FiliHost.tr("Cut"), hint: "Ctrl+X" },
             { id: "block-copy", label: FiliHost.tr("Copy"), hint: "Ctrl+C" },
             { id: "duplicate", label: FiliHost.tr("Duplicate"), hint: "Ctrl+D" },
@@ -799,7 +857,7 @@ FocusScope {
             { id: "down", label: FiliHost.tr("Move Down"), hint: "Ctrl+Shift+↓" },
             { separator: true },
             { id: "delete", label: FiliHost.tr("Delete"), danger: true }
-        ];
+        ]);
     }
     // `at`: a point of the window
     function openContextMenu(i, at) {
@@ -840,6 +898,8 @@ FocusScope {
                 moveCurrent(id === "up" ? -1 : 1);
             else if (id.startsWith("turn:"))
                 turnInto(id.slice(5));
+            else if (id.startsWith("float:"))
+                floatBlock(selFrom, id.slice(6));
             return;
         }
         const it = list.itemAtIndex(t.i);
@@ -1818,7 +1878,12 @@ FocusScope {
         return path !== "" && FiliMarkdown.stamp(file) !== "" ? file : "";
     }
     function resizeEmbed(i, width, height) {
-        const line = FiliMarkdown.resized(blocks.get(i).text, width, height);
+        const text = blocks.get(i).text;
+        const p = floatable(i);
+        // A float is sized by its share of the column
+        const line = p && p.side !== ""
+            ? FiliMarkdown.floated(text, p.side, width > 0 ? Math.max(15, Math.min(70, Math.round(width * 100 / columnWidth))) : 40)
+            : FiliMarkdown.resized(text, width, height);
         if (line === blocks.get(i).text)
             return;
         setFields(i, { text: line });

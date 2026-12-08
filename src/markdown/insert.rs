@@ -137,8 +137,80 @@ fn size_of(s: &str) -> Option<(u32, u32)> {
     }
 }
 
+/// A block with the Fili Layout annotation placing it: `<!-- fili: float=right width=40% -->` on the line above
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Placed {
+    /// "left", "right", or empty: the following blocks do not run beside it
+    pub side: String,
+    /// `width=40%`: share of the column, 0 when none
+    pub width: u32,
+    /// The block without its annotation
+    pub body: String,
+}
+
+/// The keys of the annotation above a line, and that line
+fn split_annotation(text: &str) -> Option<(Vec<&str>, &str)> {
+    let (first, body) = text.split_once('\n')?;
+    let keys = first
+        .trim()
+        .strip_prefix("<!-- fili:")?
+        .strip_suffix("-->")?;
+    let keys: Vec<&str> = keys.split_whitespace().collect();
+    let region = matches!(keys.first(), Some(&("begin" | "end")));
+    (!region && !body.contains('\n')).then_some((keys, body))
+}
+
+pub fn placed(text: &str) -> Placed {
+    let (keys, body) = split_annotation(text).unwrap_or((Vec::new(), text));
+    let value = |name: &str| {
+        keys.iter()
+            .filter_map(|k| k.split_once('='))
+            .find(|(k, _)| *k == name)
+            .map(|(_, v)| v)
+    };
+    Placed {
+        side: value("float")
+            .filter(|v| *v == "left" || *v == "right")
+            .unwrap_or_default()
+            .to_string(),
+        width: value("width")
+            .and_then(|v| v.strip_suffix('%'))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0),
+        body: body.to_string(),
+    }
+}
+
+/// The block placed on a side ("left", "right"; anything else: not floating), `width` percent of the column (0: kept,
+/// 40 when it had none). The other keys of the annotation stay.
+pub fn floated(text: &str, side: &str, width: u32) -> String {
+    let (keys, body) = split_annotation(text).unwrap_or((Vec::new(), text));
+    let floats = side == "left" || side == "right";
+    let before = placed(text).width;
+    let mut out: Vec<String> = keys
+        .iter()
+        .filter(|k| !k.starts_with("float=") && !k.starts_with("width="))
+        .map(|k| k.to_string())
+        .collect();
+    if floats {
+        let width = match (width, before) {
+            (0, 0) => 40,
+            (0, w) | (w, _) => w,
+        };
+        out.splice(0..0, [format!("float={side}"), format!("width={width}%")]);
+    }
+    if out.is_empty() {
+        return body.to_string();
+    }
+    format!("<!-- fili: {} -->\n{body}", out.join(" "))
+}
+
 /// The embed `line` with another size (0, 0: none). Lines that are not an embed come back as they are
 pub fn resized(line: &str, width: u32, height: u32) -> String {
+    if let Some((_, body)) = split_annotation(line) {
+        let above = &line[..line.len() - body.len()];
+        return format!("{above}{}", resized(body, width, height));
+    }
     if embed(line).is_none() {
         return line.to_string();
     }
@@ -271,6 +343,35 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_block_floats_and_keeps_its_other_keys() {
+        let line = "![[a.png|300]]";
+        let right = floated(line, "right", 0);
+        assert_eq!(
+            right,
+            "<!-- fili: float=right width=40% -->\n![[a.png|300]]"
+        );
+        let p = placed(&right);
+        assert_eq!(
+            (p.side.as_str(), p.width, p.body.as_str()),
+            ("right", 40, line)
+        );
+        assert_eq!(
+            floated(&right, "left", 25),
+            "<!-- fili: float=left width=25% -->\n![[a.png|300]]"
+        );
+        assert_eq!(floated(&right, "none", 0), line);
+        assert_eq!(
+            floated("<!-- fili: radius=s -->\n![[a.png]]", "none", 0),
+            "<!-- fili: radius=s -->\n![[a.png]]"
+        );
+        assert_eq!(
+            resized(&right, 200, 0),
+            "<!-- fili: float=right width=40% -->\n![[a.png|200]]"
+        );
+        assert_eq!(placed("<!-- fili: begin columns=2 -->\ntext").side, "");
+    }
+
+    #[test]
     fn an_address_alone_is_recognised() {
         assert_eq!(
             web_address(" https://example.com/a?b=1 \n").as_deref(),
@@ -356,7 +457,10 @@ mod tests {
         assert_eq!(size("![[a.mp4|x200]]"), Some((0, 200)));
         assert_eq!(size("![pic|40x30](a.png)"), Some((40, 30)));
         assert_eq!(resized("![[a.png|300]]", 120, 0), "![[a.png|120]]");
-        assert_eq!(resized("![[a.pdf#page=2]]", 300, 400), "![[a.pdf#page=2|300x400]]");
+        assert_eq!(
+            resized("![[a.pdf#page=2]]", 300, 400),
+            "![[a.pdf#page=2|300x400]]"
+        );
         assert_eq!(resized("![pic|40](a%20b.png)", 0, 0), "![pic](a%20b.png)");
         assert_eq!(resized("![a|b](c.png)", 9, 0), "![a|b|9](c.png)");
         assert_eq!(resized("words", 9, 0), "words");
@@ -364,8 +468,16 @@ mod tests {
 
     #[test]
     fn cards() {
-        assert_eq!(card("[Review, 2026-12-09](agenda:2026-12-09#a)").unwrap().target, "agenda:2026-12-09#a");
-        assert_eq!(card(" [@Ann](mailto:ann@example.org) ").unwrap().label, "@Ann");
+        assert_eq!(
+            card("[Review, 2026-12-09](agenda:2026-12-09#a)")
+                .unwrap()
+                .target,
+            "agenda:2026-12-09#a"
+        );
+        assert_eq!(
+            card(" [@Ann](mailto:ann@example.org) ").unwrap().label,
+            "@Ann"
+        );
         assert!(card("see [@Ann](mailto:ann@example.org)").is_none());
         assert!(card("[a](https://example.org)").is_none());
         assert!(card("[a](tel:1) [b](tel:2)").is_none());
