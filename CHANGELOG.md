@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.31.0
+
+- Block editor: web links (a small card from "/", the selection bar, the context menu and Ctrl+K, `addLink()`; an
+  address pasted over words makes them a link), embeds (a line that is only `![[…]]` or `![](…)` is drawn as a picture or
+  a card), "#" and "[[Note#" completions, and what the host offers to insert (`inserts`, `rowsRequested`, `offerRows`,
+  `insertRequested`, `insertAt`, `importsFiles`, `resolveFile`, `openEmbed`). The "/" menu is grouped and scrolls.
+- Embeds take a size (`|300`, `|300x200`), changed by dragging their corner; videos and PDF pages show a preview
+  (`previewFor`), audio and videos play in the note with a `player` of the host, and a line that is only a link to a
+  person, an event or a conversation is a card (`cardFor`, `FiliLinkCard`).
+- New texts to translate: "Play", "Open", "Insert", "Web Link", "People", "New tag", "Address (https://…)", "Title", "File not found",
+  "On the web, click to show", "Page %1".
+
 ## 0.30.0
 
 - Panes, from Aéroport, for any application: `FiliSplitView` (a tree of splits whose leaves are the application's own

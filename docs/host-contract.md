@@ -58,8 +58,22 @@ state of the file.
 | `people` (function: prefix → `[{name, insert}]`), `personClicked(link)` | people after `@`; without it, dates only |
 | `linkDays`, `dayClicked(day)` | dates as links in the preview |
 | `conflicted(copy)` | the file changed on disk while edited: the text went to a copy |
+| `inserts` (`[{id, label, hint, pick}]`) | the host's entries of the "/" menu. `pick`: a list to search (`rowsRequested` with the id), else `insertRequested(id, [], ticket)` |
+| `importsFiles` | files dropped, or a picture pasted, give `insertRequested("files" or "clipboard-image", urls, ticket)`; without it a dropped file is a `file:` link |
+| `rowSources` (`"@"`, `"#"`, `"heading"`), `rowsRequested(trigger, query, ticket)` | completion rows from the host; for `"heading"` the query is `Note#typed` |
+| `resolveFile` (function: target → path) | the file an embed names; without it, a file beside the note |
+| `openEmbed` (function: embed, path), `embedRev` | opening a card or a picture (`embed.page` for a PDF); raise `embedRev` when files, previews or card data appear |
+| `previewFor` (function: embed, path → file) | the picture of a video or of a PDF page, `""` while it is being made |
+| `player` (Component: `source`, `video`) | plays audio and video in the note, created on a click only |
+| `cardFor` (function: target → `{title, subtitle, lines, picture, day, month, icon}`) | a line that is only an `agenda:`, `conversation:`, `mailto:` or `tel:` link is a card; `null` keeps the text |
 
-Menu commands: `undo`, `redo`, `format(mark)`, `moveCurrent(-1|1)`, `duplicateCurrent`, `addProperty`.
+**Inserting**: the host answers `rowsRequested` with `offerRows(ticket, [{group, label, hint, insert}])` and
+`insertRequested` with `insertAt(ticket, markdown)`, at once or later (commands of other applications run off the
+interface thread). A ticket of a note that was closed does nothing. One line of words goes where the cursor was; embeds
+and several lines are blocks of their own. Links with a scheme of the host (`agenda:`, `conversation:`) arrive in
+`openLink`.
+
+Menu commands: `undo`, `redo`, `format(mark)`, `addLink`, `moveCurrent(-1|1)`, `duplicateCurrent`, `addProperty`.
 
 **Without a file** (a message being written): `openText(markdown)`, `text()`, `edited()`; set `showTitle: false`.
 
