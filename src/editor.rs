@@ -78,6 +78,11 @@ pub mod qobject {
         fn resized(self: &FiliMarkdown, line: &QString, width: i32, height: i32) -> QString;
         #[qinvokable]
         fn card(self: &FiliMarkdown, line: &QString) -> QString;
+        // A block under a Fili Layout annotation as JSON {side, width, body}, and the block floated on a side
+        #[qinvokable]
+        fn placed(self: &FiliMarkdown, text: &QString) -> QString;
+        #[qinvokable]
+        fn floated(self: &FiliMarkdown, text: &QString, side: &QString, width: i32) -> QString;
         // The front matter as a list of properties, and one change made to it
         #[qinvokable]
         fn properties(self: &FiliMarkdown, text: &QString) -> QString;
@@ -218,6 +223,16 @@ impl qobject::FiliMarkdown {
         let card = insert::card(&line.to_string());
         let json = card.and_then(|c| serde_json::to_string(&c).ok());
         QString::from(&json.unwrap_or_default())
+    }
+
+    pub fn placed(&self, text: &QString) -> QString {
+        let placed = insert::placed(&text.to_string());
+        QString::from(&serde_json::to_string(&placed).unwrap_or_default())
+    }
+
+    pub fn floated(&self, text: &QString, side: &QString, width: i32) -> QString {
+        let (text, side) = (text.to_string(), side.to_string());
+        QString::from(&insert::floated(&text, &side, width.max(0) as u32))
     }
 
     pub fn web_address(&self, text: &QString) -> QString {
