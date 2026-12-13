@@ -305,13 +305,14 @@ dependencies = [
 
 [[package]]
 name = "fili-ui"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "comrak",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+ "libc",
  "serde",
  "serde_json",
 ]
