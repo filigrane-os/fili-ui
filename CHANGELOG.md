@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.1
+
+- `FiliAboutCard`: a long line under the name wraps inside the card instead of running out of it.
+- `FiliDialog`: Esc and Enter go to the open dialog even when the window has a shortcut on them (Esc did nothing on the
+  About card of an application with an Esc shortcut).
+
 ## 0.35.0
 
 - `fili_ui::watch::watch_dir`: follows a folder by inotify (the thread the applications each wrote) and reports why when the
