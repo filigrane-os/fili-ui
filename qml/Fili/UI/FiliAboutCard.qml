@@ -35,8 +35,11 @@ FiliDialog {
         color: FiliTheme.text
     }
     Text {
+        objectName: "tagline"
         visible: card.tagline !== ""
-        anchors.horizontalCenter: parent.horizontalCenter
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
         text: card.tagline
         font.family: FiliTheme.font
         font.pixelSize: FiliTheme.size

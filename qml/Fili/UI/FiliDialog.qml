@@ -74,6 +74,8 @@ Rectangle {
         close();
         rejected();
     }
+    // The keys of the dialog are its own: without this a Shortcut of the window on Esc or Enter takes them first
+    Keys.onShortcutOverride: e => e.accepted = [Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter].includes(e.key)
     Keys.onEscapePressed: reject()
     Keys.onReturnPressed: accept()
     Keys.onEnterPressed: accept()
