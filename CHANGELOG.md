@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.0
+
+- `fili_ui::watch::watch_dir`: follows a folder by inotify (the thread the applications each wrote) and reports why when the
+  watcher cannot be created (limit of instances or watches reached), so the application can write it in its journal
+  instead of missing changes without a word. Plain Rust, no Qt.
+
 ## 0.34.0
 
 - `FiliPaneTools`: a Close Pane button (×) after the grip, which emits `closeRequested()`; `closable: false` hides it

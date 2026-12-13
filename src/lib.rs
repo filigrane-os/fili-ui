@@ -6,6 +6,7 @@
 //!   `default-features = false` builds it alone, without Qt (`fili-theme`).
 //! - [`print`] builds the pages the applications print and hands them to `fili-print` (plain Rust).
 //! - [`share`] runs `fili-share` for `FiliShareSheet` (plain Rust).
+//! - [`watch`] follows a folder by inotify and says why when it cannot (plain Rust).
 //! - With the feature `editor`, the module has `FiliBlockEditor` too, and [`markdown`] is the model it edits.
 #[cfg(feature = "editor")]
 mod editor;
@@ -13,6 +14,7 @@ mod editor;
 pub mod markdown;
 pub mod print;
 pub mod share;
+pub mod watch;
 pub mod theme;
 
 /// Registers the Rust side of the editor (`FiliMarkdown`): an application calls it once, before loading its QML.
