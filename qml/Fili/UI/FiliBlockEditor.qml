@@ -889,7 +889,7 @@ FocusScope {
         }
         if (t.i < 0) {
             if (id === "block-copy" || id === "block-cut")
-                copySelection();
+                FiliMarkdown.copyText(markdownOf(selFrom, selTo + 1));
             if (id === "block-cut" || id === "delete")
                 deleteSelection();
             else if (id === "duplicate")
