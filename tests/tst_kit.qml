@@ -104,6 +104,7 @@ Item {
         FiliViewSwitch { id: vsc; compact: true; mode: "side"; modes: [{ key: "auto", icon: "layout-auto", tip: "Automatic" }, { key: "side", icon: "layout-right", tip: "Right" }, { key: "bottom", icon: "layout-below", tip: "Below" }] }
         FiliViewSwitch { id: vs3; visible: false; mode: "side"; modes: [{ key: "auto", icon: "layout-auto", tip: "Automatic" }, { key: "side", icon: "layout-right", tip: "Right" }, { key: "bottom", icon: "layout-below", tip: "Below" }] }
         FiliButton { id: btn; label: "Go" }
+        FiliButton { id: narrow; width: 80; label: "Send Google Chrome to the Scarlett Solo headphones" }
         FiliHeader {
             id: hdr
             width: 480
@@ -174,6 +175,16 @@ Item {
             tf.text = "";
         }
         function center(item) { return item.mapToItem(root, item.width / 2, item.height / 2); }
+
+        // A button narrower than its label cuts it with "…" inside its own width
+        function test_a_narrow_button_cuts_its_label() {
+            verify(narrow.cut);
+            verify(narrow.implicitWidth > 80);
+            const label = narrow.children.find(c => c.spacing !== undefined).children.find(c => c.text !== undefined && c.elide !== undefined);
+            verify(label.width <= 80 - 2 * narrow.pad);
+            verify(label.truncated);
+            verify(!btn.cut);
+        }
 
         function test_switch_asks_the_owner_to_flip() {
             const c = center(sw);
