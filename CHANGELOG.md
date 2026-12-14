@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1
+
+- `FiliBlockEditor`: copy and cut from the block menu with a block selection no longer fail with "copySelection is not defined".
+
 ## 0.38.0
 
 - `FiliIcon`: six icons for the network and Bluetooth devices (Synoptique draws the Wi-Fi and Bluetooth as diagrams):
