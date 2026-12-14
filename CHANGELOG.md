@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.36.0
+
+- `FiliIcon`: eight icons for the sound and the hardware (Synoptique draws the sound of the computer as a diagram):
+  `speaker`, `headphones`, `monitor`, `bluetooth`, `cpu`, `volume-x`, `circle-off`, `undo`.
+
 ## 0.35.1
 
 - `FiliAboutCard`: a long line under the name wraps inside the card instead of running out of it.
