@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.38.0
+
+- `FiliIcon`: six icons for the network and Bluetooth devices (Synoptique draws the Wi-Fi and Bluetooth as diagrams):
+  `wifi`, `globe`, `router`, `network`, `keyboard`, `mouse`.
+
 ## 0.37.0
 
 - `FiliButton`: narrower than its label (a button under a card of a diagram), the label ends in "…" inside the button
