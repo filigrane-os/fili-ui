@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0
+
+- `FiliButton`: narrower than its label (a button under a card of a diagram), the label ends in "…" inside the button
+  instead of running out of it; `cut` says so, for a tooltip with the whole label.
+
 ## 0.36.0
 
 - `FiliIcon`: eight icons for the sound and the hardware (Synoptique draws the sound of the computer as a diagram):
