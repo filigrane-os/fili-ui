@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.41.0
+
+- `FiliPaneTools`: faded over the text of the pane, full opacity while the pointer is on the tools.
+
 ## 0.40.1
 
 - `FiliBlockRow`: the float layout follows the row's position once the layout has settled, which removes a binding loop when a block above the view grows (the list moves the row, which changed the height).

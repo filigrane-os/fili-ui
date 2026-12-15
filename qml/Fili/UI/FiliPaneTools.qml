@@ -1,6 +1,6 @@
 // The tools of a pane, laid at its top right while the pointer is over it: Split Right, Split Down, a grip that
 // moves the pane with the mouse (FiliPaneDrop shows where it would go) and Close Pane (hidden when `closable` is false,
-// as for the last pane of a tab). The owner shows them (`opacity`, from its own
+// as for the last pane of a tab). They are faded, so the text under them stays readable, until the pointer is on them. The owner shows them (`opacity`, from its own
 // hover plus `hovered` here: a handler of their own on each pane costs CPU at rest) and decides what a drop does.
 // The grip reports the pointer in window coordinates once it moved past a few pixels.
 import QtQuick
@@ -29,6 +29,9 @@ Rectangle {
     color: FiliTheme.background
     border.width: FiliTheme.borderWidth
     border.color: FiliTheme.border
+    opacity: over.hovered || dragging ? 1 : 0.3
+    Behavior on opacity { NumberAnimation { duration: 120 } }
+    HoverHandler { id: over }
 
     Row {
         id: row
