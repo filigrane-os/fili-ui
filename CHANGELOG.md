@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.1
+
+- `FiliBlockRow`: the float layout follows the row's position once the layout has settled, which removes a binding loop when a block above the view grows (the list moves the row, which changed the height).
+
 ## 0.40.0
 
 - `FiliChoiceCard` (new): one of a few choices that each need a sentence, in its own frame (radio dot, title, sentence;
