@@ -25,6 +25,7 @@ FiliSidebarState 1.0 FiliSidebarState.qml
 FiliSidebarToggle 1.0 FiliSidebarToggle.qml
 FiliSeekBar 1.0 FiliSeekBar.qml
 FiliChoiceRow 1.0 FiliChoiceRow.qml
+FiliChoiceCard 1.0 FiliChoiceCard.qml
 FiliLayerRow 1.0 FiliLayerRow.qml
 FiliToolStrip 1.0 FiliToolStrip.qml
 FiliOptionsBar 1.0 FiliOptionsBar.qml

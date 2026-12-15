@@ -1,4 +1,4 @@
-// FiliSeekBar and FiliChoiceRow (headless).
+// FiliSeekBar, FiliChoiceRow and FiliChoiceCard (headless).
 import QtQuick
 import QtTest
 import Fili.UI
@@ -25,6 +25,8 @@ Item {
     property int chosen: 0
     FiliSeekBar { id: bar; width: 200; value: 0.25; onSeek: v => root.sought = v }
     FiliChoiceRow { id: row; y: 40; width: 200; label: "Playlist"; onClicked: root.chosen++ }
+    property int carded: 0
+    FiliChoiceCard { id: card; y: 80; width: 200; label: "Medium"; text: "A sentence long enough to wrap on two lines at least"; onClicked: root.carded++ }
 
     TestCase {
         name: "SeekChoice"
@@ -45,6 +47,16 @@ Item {
             mouseClick(bar, 100, 9);
             compare(root.sought, -1);
             bar.loading = false;
+        }
+        function test_choice_card() {
+            root.carded = 0;
+            verify(card.height > 2 * 16, "the sentence wraps and the card grows with it");
+            mouseClick(card);
+            compare(root.carded, 1);
+            card.enabledState = false;
+            mouseClick(card);
+            compare(root.carded, 1, "a greyed card does not answer");
+            card.enabledState = true;
         }
         function test_choice_row() {
             root.chosen = 0;

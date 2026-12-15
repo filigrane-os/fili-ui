@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.40.0
+
+- `FiliChoiceCard` (new): one of a few choices that each need a sentence, in its own frame (radio dot, title, sentence;
+  chosen: accent frame on `surfaceActive`). Douane shows its three modes with it.
+
 ## 0.39.0
 
 - `FiliIcon`: eight icons for power, heat and calls (Synoptique draws them as diagrams): `battery`, `plug`,
