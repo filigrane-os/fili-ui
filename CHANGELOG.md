@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.39.0
+
+- `FiliIcon`: eight icons for power, heat and calls (Synoptique draws them as diagrams): `battery`, `plug`,
+  `thermometer`, `fan`, `hard-drive`, `gauge`, `video`, `screen-share`.
+
 ## 0.38.1
 
 - `FiliBlockEditor`: copy and cut from the block menu with a block selection no longer fail with "copySelection is not defined".
