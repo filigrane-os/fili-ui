@@ -47,13 +47,20 @@ Item {
     readonly property int floatWidth: floating ? Math.round(editor.columnWidth * Math.max(15, Math.min(70, placed.width || 40)) / 100) : 0
     // On the left, room for the handle of the blocks beside it
     readonly property int floatGap: side === "left" ? 52 : 20
+    // Where the list put the row, followed once the layout settles: the height below depends on it, and the list moves
+    // the row when its height changes (a block above the view grows upwards), which read directly is a binding loop
+    property real laidY: 0
+    Binding on laidY {
+        value: row.y
+        delayed: true
+    }
     // The floats of the blocks above that reach this one
-    readonly property var around: editor.floatsAt(index, y)
+    readonly property var around: editor.floatsAt(index, laidY)
     readonly property int insetLeft: floating ? 0 : around.left
     readonly property int insetRight: floating ? 0 : around.right
     // A float starts under the one before it
-    readonly property real clearance: floating ? Math.max(0, around.bottom - y) : 0
-    readonly property real floatBottom: y + clearance + padTop + body.height + FiliTheme.space2
+    readonly property real clearance: floating ? Math.max(0, around.bottom - laidY) : 0
+    readonly property real floatBottom: laidY + clearance + padTop + body.height + FiliTheme.space2
     readonly property bool isLast: index === editor.model.count - 1
     // Painted in the content of the list while it floats: a delegate of no height is not painted once scrolled past.
     // Not moved while edited, which would take the focus away
@@ -114,7 +121,7 @@ Item {
         const natural = padTop + body.height + padBottom;
         if (floating)
             return Math.ceil(isLast ? clearance + natural : Math.max(1, clearance));
-        return Math.ceil(isLast ? Math.max(natural, around.bottom - y) : natural);
+        return Math.ceil(isLast ? Math.max(natural, around.bottom - laidY) : natural);
     }
     // Blocks being dragged stay in place, faded, while their image follows the mouse
     opacity: editor.dragging && editor.ghostUrl != "" && selected ? 0.35 : 1
