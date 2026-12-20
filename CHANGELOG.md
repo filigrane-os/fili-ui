@@ -9,6 +9,11 @@
 - `FiliBlockProperties` and the `markdown::props` reader: a text property may hold several lines. It is shown in a
   field that wraps (Shift+Enter for a new line) and written as a YAML literal block (`key: |-`); such blocks are read
   back, `|` and `|+` too.
+- `FiliBlockEditor`: what is dropped on the text goes where the pointer is, shown by a caret while it is carried. A
+  file that is not an embed is a link at that place in the words, spaced from them; embeds are blocks after the block
+  they fell on, without an empty line after them. `dropKeys` and `itemDropped(key, drop, ticket)` let the host take
+  drags of its own (Carnet: a note of its list becomes a `[[link]]`), answered with `insertAt`; `dropPlace(x, y)`,
+  `takeDrop(drop)`, and `addFiles(urls, at, pos)` with a character position.
 
 ## 0.41.0
 

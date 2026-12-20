@@ -70,6 +70,10 @@ FocusScope {
     // The host takes the files dropped, pasted or chosen: insertRequested("files" | "clipboard-image", urls, ticket)
     property bool importsFiles: false
     signal insertRequested(string what, var urls, int ticket)
+    // The drag formats the host takes when dropped on the text (a note of its list): itemDropped(key, drop, ticket) at
+    // the place under the pointer, answered with insertAt(ticket, markdown)
+    property var dropKeys: []
+    signal itemDropped(string key, var drop, int ticket)
     // The triggers the host has rows for: "@", "#", "heading" (query "Note#typed"). Answered with offerRows
     property var rowSources: []
     signal rowsRequested(string trigger, string query, int ticket)
@@ -1756,9 +1760,10 @@ FocusScope {
     property int ticketSeq: 0
     // Where an answer of the host goes, per ticket: {uid, pos}
     property var places: ({})
-    function ticketFor(i, pos, own) {
+    // `dropped`: words put in a text are kept apart from the words around them, and blocks go between the others
+    function ticketFor(i, pos, own, dropped) {
         const ticket = ++ticketSeq;
-        places[ticket] = { uid: i >= 0 && i < blocks.count ? blocks.get(i).uid : -1, pos: pos, own: own === true };
+        places[ticket] = { uid: i >= 0 && i < blocks.count ? blocks.get(i).uid : -1, pos: pos, own: own === true, dropped: dropped === true };
         return ticket;
     }
     // Another note: what was asked for the one before goes nowhere
@@ -1797,7 +1802,14 @@ FocusScope {
         const alone = b.kind === "para" && b.text === "" && cardFor !== null && FiliMarkdown.card(lines[0]) !== "";
         if (lines.length === 1 && !source && !place.own && !alone && FiliMarkdown.embed(lines[0]) === "") {
             const pos = Math.max(0, Math.min(place.pos, b.text.length));
-            replaceRange(i, pos, pos, lines[0]);
+            let words = lines[0];
+            if (place.dropped) {
+                if (pos > 0 && !/\s/.test(b.text.charAt(pos - 1)))
+                    words = " " + words;
+                if (pos < b.text.length && !/\s/.test(b.text.charAt(pos)))
+                    words += " ";
+            }
+            replaceRange(i, pos, pos, words);
             return true;
         }
         if (b.kind === "para" && b.text === "") {
@@ -1805,8 +1817,9 @@ FocusScope {
         }
         insertBlocks(i + 1, lines.map(l => ({ kind: "para", text: l })));
         let next = i + 1 + lines.length;
-        // A line to go on writing: the cursor in an embed would show its source
-        if (next >= blocks.count || blocks.get(next).kind !== "para" || blocks.get(next).text !== "")
+        // A line to go on writing: the cursor in an embed would show its source. What is dropped between blocks goes on
+        // with the block that follows
+        if (next >= blocks.count || !place.dropped && (blocks.get(next).kind !== "para" || blocks.get(next).text !== ""))
             insertBlocks(next, [{ kind: "para" }]);
         changed("struct", next);
         focusBlock(next, 0);
@@ -1919,12 +1932,79 @@ FocusScope {
             Qt.openUrlExternally("file://" + file.split("/").map(encodeURIComponent).join("/"));
     }
 
+    // ---- Things dropped on the text: files, or what the host takes (dropKeys) ------------------------------------
+    // Where a drop at (x, y) of the editor lands: {index, pos, inText}, the block under the pointer and the character of
+    // its source there. Above the first block, its start; below the last one, the end of the note. A picture, a card, a
+    // table or code has no place inside: what is dropped on them goes after them
+    function dropPlace(x, y) {
+        if (!loaded || blocks.count === 0)
+            return null;
+        const p = list.contentItem.mapFromItem(ed, x, y);
+        let i = list.indexAt(list.width / 2, p.y);
+        if (i < 0) {
+            const first = list.itemAtIndex(0);
+            i = first && p.y < first.y ? 0 : blocks.count - 1;
+        }
+        const b = blocks.get(i), it = list.itemAtIndex(i);
+        const words = it && it.editItem && !it.drawn && !it.properties && sourceKinds.indexOf(b.kind) < 0 && b.kind !== "rule";
+        if (!words)
+            return { index: i, pos: b.text.length, inText: false };
+        const q = it.editItem.mapFromItem(ed, x, y);
+        return { index: i, pos: Math.max(0, Math.min(it.editItem.positionAt(q.x, q.y), b.text.length)), inText: true };
+    }
+    // The caret (or, on a block without words, the line under it) where a drop would go
+    function showDrop(x, y) {
+        const place = dropPlace(x, y);
+        const it = place ? list.itemAtIndex(place.index) : null;
+        if (!it) {
+            dropCaret.visible = false;
+            return;
+        }
+        if (place.inText) {
+            const r = it.editItem.positionToRectangle(place.pos);
+            const p = it.editItem.mapToItem(ed, r.x, r.y);
+            dropCaret.x = Math.round(p.x) - 1;
+            dropCaret.y = p.y;
+            dropCaret.width = 2;
+            dropCaret.height = Math.max(r.height, FiliTheme.size);
+        } else {
+            const p = it.mapToItem(ed, 0, it.height - it.padBottom / 2);
+            dropCaret.x = columnX;
+            dropCaret.y = Math.round(p.y) - 1;
+            dropCaret.width = columnWidth;
+            dropCaret.height = 2;
+        }
+        dropCaret.visible = true;
+    }
+    // A drop (a DragEvent, or {x, y, keys, hasUrls, urls, accept}): what the host takes, else files and addresses. True
+    // when it was taken
+    function takeDrop(drop) {
+        dropCaret.visible = false;
+        const place = dropPlace(drop.x, drop.y);
+        if (!place)
+            return false;
+        const keys = Array.from(drop.keys || []);
+        const key = dropKeys.find(k => keys.indexOf(k) >= 0);
+        if (key !== undefined) {
+            itemDropped(key, drop, ticketFor(place.index, place.pos, !place.inText, true));
+            drop.accept(Qt.CopyAction);
+            return true;
+        }
+        if (!drop.hasUrls)
+            return false;
+        addFiles(drop.urls, place.index, place.inText ? place.pos : -1);
+        drop.accept(Qt.CopyAction);
+        return true;
+    }
+
     // ---- Files dropped (from Casier or anywhere) ---------------------------------------------------------------
-    // A link to each file, in a block of its own, after block `at`
-    function addFiles(urls, at) {
+    // A link to each file after block `at`, in a block of its own; with a character position `pos`, a single link that
+    // is not an embed goes there, in the text of the block (embeds stay blocks of their own, after it)
+    function addFiles(urls, at, pos) {
         if (!loaded)
             return;
         let i = at < 0 || at >= blocks.count ? blocks.count - 1 : at;
+        const inText = pos !== undefined && pos >= 0;
         // The host copies the files beside the notes, then answers with their Markdown
         const local = [];
         if (importsFiles)
@@ -1933,8 +2013,7 @@ FocusScope {
                     local.push(String(url));
         if (local.length > 0) {
             const b = i >= 0 ? blocks.get(i) : null;
-            // Dropped files are blocks of their own, not words of the block they fell on
-            insertRequested("files", local, ticketFor(i, b ? b.text.length : 0, true));
+            insertRequested("files", local, ticketFor(i, inText ? pos : b ? b.text.length : 0, !inText, pos !== undefined));
             urls = Array.from(urls).filter(u => !String(u).startsWith("file:"));
         }
         let added = 0;
@@ -2009,13 +2088,17 @@ FocusScope {
     // ---- View --------------------------------------------------------------------------------------------
     DropArea {
         anchors.fill: parent
-        onDropped: drop => {
-            if (!drop.hasUrls)
+        // Only files and what the host takes: anything else is left to the text under the pointer
+        onEntered: drag => {
+            if (!drag.hasUrls && !ed.dropKeys.some(k => Array.from(drag.keys || []).indexOf(k) >= 0)) {
+                drag.accepted = false;
                 return;
-            const p = list.contentItem.mapFromItem(ed, drop.x, drop.y);
-            ed.addFiles(drop.urls, list.indexAt(list.width / 2, p.y));
-            drop.accept(Qt.CopyAction);
+            }
+            ed.showDrop(drag.x, drag.y);
         }
+        onPositionChanged: drag => ed.showDrop(drag.x, drag.y)
+        onExited: dropCaret.visible = false
+        onDropped: drop => ed.takeDrop(drop)
     }
 
     ListView {
@@ -2181,6 +2264,15 @@ FocusScope {
                 return Math.round((top + bottom) / 2) - 1;
             }
         }
+    }
+    // Where something dragged over the text would be dropped
+    Rectangle {
+        id: dropCaret
+        objectName: "dropCaret"
+        visible: false
+        z: 10
+        radius: 1
+        color: FiliTheme.accentColor
     }
     // Image of the blocks being dragged: a slice of the editor grabbed when the drag starts
     Item {

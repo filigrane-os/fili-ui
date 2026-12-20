@@ -60,6 +60,7 @@ state of the file.
 | `conflicted(copy)` | the file changed on disk while edited: the text went to a copy |
 | `inserts` (`[{id, label, hint, pick}]`) | the host's entries of the "/" menu. `pick`: a list to search (`rowsRequested` with the id), else `insertRequested(id, [], ticket)` |
 | `importsFiles` | files dropped, or a picture pasted, give `insertRequested("files" or "clipboard-image", urls, ticket)`; without it a dropped file is a `file:` link |
+| `dropKeys`, `itemDropped(key, drop, ticket)` | drags of the host's own (internal `Drag.keys`, or external formats) dropped on the text; the ticket is the place under the pointer |
 | `rowSources` (`"@"`, `"#"`, `"heading"`), `rowsRequested(trigger, query, ticket)` | completion rows from the host; for `"heading"` the query is `Note#typed` |
 | `resolveFile` (function: target → path) | the file an embed names; without it, a file beside the note |
 | `openEmbed` (function: embed, path), `embedRev` | opening a card or a picture (`embed.page` for a PDF); raise `embedRev` when files, previews or card data appear |
