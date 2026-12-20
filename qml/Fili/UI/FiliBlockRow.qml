@@ -12,6 +12,8 @@ Item {
     required property var model
     property var editor
     readonly property alias editItem: edit
+    // The handle, for a test or a script (a click on it selects the block, Shift extends the selection)
+    readonly property alias handleItem: handle
     // What is drawn of the block: outside the delegate while it floats
     readonly property alias drawing: holder
 
@@ -188,6 +190,7 @@ Item {
                 }
             }
             Rectangle {
+                id: handle
                 width: 18
                 height: 24
                 radius: FiliTheme.radiusMark
@@ -211,7 +214,13 @@ Item {
                     cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                 }
                 TapHandler {
+                    acceptedModifiers: Qt.NoModifier
                     onTapped: row.editor.selectBlocks(row.index, row.index)
+                }
+                // Shift: from the block being edited (or the first one selected) to this one
+                TapHandler {
+                    acceptedModifiers: Qt.ShiftModifier
+                    onTapped: row.editor.extendSelection(row.index)
                 }
                 DragHandler {
                     id: drag
@@ -243,7 +252,13 @@ Item {
             }
             TapHandler {
                 enabled: row.kind === "rule"
+                acceptedModifiers: Qt.NoModifier
                 onTapped: row.editor.selectBlocks(row.index, row.index)
+            }
+            TapHandler {
+                enabled: row.kind === "rule"
+                acceptedModifiers: Qt.ShiftModifier
+                onTapped: row.editor.extendSelection(row.index)
             }
 
             // Code, callout, properties: a box around the text
@@ -420,6 +435,7 @@ Item {
                             onActiveFocusChanged: {
                                 if (activeFocus) {
                                     row.editor.current = row.index;
+                                    row.editor.anchorBlock = row.index;
                                     row.editor.clearSelection();
                                 }
                                 row.editor.selectionMoved(row.index, edit);
@@ -521,6 +537,10 @@ Item {
                                     row.editor.openLink(target);
                                     return;
                                 }
+                                // Shift+click on another block: whole blocks, from the one being edited to this one (in the block being
+                                // edited, Shift+click is the TextEdit's own and extends the text selection)
+                                if ((mouse.modifiers & Qt.ShiftModifier) && row.editor.extendSelection(row.index))
+                                    return;
                                 row.editor.clearSelection();
                                 edit.forceActiveFocus();
                                 from = row.drawn ? edit.length : edit.positionAt(mouse.x, mouse.y);
@@ -594,6 +614,13 @@ Item {
         edit.forceActiveFocus();
         const p = edit.mapFromItem(editor, x, 0);
         edit.cursorPosition = edit.positionAt(p.x, last ? edit.contentHeight - 2 : 1);
+    }
+    // The point `p` (editor coordinates) is on the + or the handle
+    function inGutter(p) {
+        if (properties)
+            return false;
+        const q = gutter.mapFromItem(editor, p.x, p.y);
+        return q.x >= -8 && q.y >= -8 && q.x <= gutter.width + 8 && q.y <= gutter.height + 8;
     }
     function cursorX() {
         return edit.mapToItem(editor, edit.cursorRectangle.x, 0).x;

@@ -699,10 +699,24 @@ FocusScope {
         slash.visible = false;
         selA = Math.max(0, Math.min(a, blocks.count - 1));
         selB = Math.max(0, Math.min(b, blocks.count - 1));
+        anchorBlock = selA;
         // An item of its own: giving the focus to the editor (a scope) would give it back to the text being typed in,
         // and Delete would then erase a character instead of the blocks
         blockKeys.forceActiveFocus();
         list.positionViewAtIndex(selB, ListView.Contain);
+    }
+    // Where Shift+click starts its selection: the block being edited, or the first one of the last block selection (kept when
+    // the selection is cleared by the same click)
+    property int anchorBlock: -1
+    // Shift+click on the block `i`: whole blocks from the anchor to it. False when there is no anchor or it is the same
+    // block (the text selection of that block is then the right one)
+    function extendSelection(i) {
+        const a = anchorBlock >= 0 && anchorBlock < blocks.count ? anchorBlock : current;
+        if (a < 0 || (a === i && !blockMode))
+            return false;
+        selectBlocks(a, i);
+        anchorBlock = a;
+        return true;
     }
     function clearSelection() {
         selA = -1;
@@ -2213,7 +2227,12 @@ FocusScope {
             onActiveChanged: {
                 if (active) {
                     anchor = ed.dragging ? -1 : indexAt(point.position.y);
-                    if (ed.blockMode && point.position.x > ed.columnX - 6)
+                    // A press on a handle drags the selected blocks and Shift+click extends them: neither starts a new
+                    // selection. Any other press on the text clears the block selection
+                    const it = anchor >= 0 ? list.itemAtIndex(anchor) : null;
+                    if (it && it.inGutter(mapToItem(ed, point.position.x, point.position.y)) || (point.modifiers & Qt.ShiftModifier))
+                        anchor = -1;
+                    else if (ed.blockMode && point.position.x > ed.columnX - 6)
                         ed.clearSelection();
                 } else {
                     anchor = -1;

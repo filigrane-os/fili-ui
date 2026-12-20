@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `FiliBlockEditor`: Shift+click on another block (its text, handle or divider) selects the blocks from the one being
+  edited (or the start of the block selection) up to it; `extendSelection(i)` and `anchorBlock`.
+- `FiliBlockEditor`: pressing the handle of an indented block no longer drops the block selection, so dragging the
+  handle of any selected block moves all of them.
+
 ## 0.41.0
 
 - `FiliPaneTools`: faded over the text of the pane, full opacity while the pointer is on the tools.
