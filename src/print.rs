@@ -3,7 +3,7 @@
 //! [`print_html`]; a file already on disk (a PDF, a picture) goes to [`print_file`]. Both run `fili-print`, which opens
 //! Épreuve's Print panel: the application draws no dialog and never talks to CUPS. Plain Rust, no Qt.
 //!
-//! The page is laid out by MuPDF: CSS 2 (blocks, tables, floats), no flexbox nor grid, no remote pictures (embed them as
+//! The page is laid out by `MuPDF`: CSS 2 (blocks, tables, floats), no flexbox nor grid, no remote pictures (embed them as
 //! `data:` URIs, see [`data_uri`]).
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The print stylesheet: A4 with 18 mm margins, headings in Jost when installed (see [`print_html`]), the text in a sans
 /// serif with a real bold, black on white, code in a grey box, nothing cut across a page break inside a table row or a
-/// picture. MuPDF draws no `:after` content: an address to show is written in the page (`text (address)`).
+/// picture. `MuPDF` draws no `:after` content: an address to show is written in the page (`text (address)`).
 pub const STYLE: &str = r#"@page { size: A4; margin: 18mm; }
 @font-face { font-family: "Jost"; src: url("fili-jost.ttf"); }
 html, body { margin: 0; padding: 0; background: white; color: black; }
@@ -50,7 +50,7 @@ pub fn page(title: &str, body: &str, extra: &str) -> String {
     )
 }
 
-/// The file of the Jost font when fontconfig has it. MuPDF knows no system fonts and reads a font only from the folder of
+/// The file of the Jost font when fontconfig has it. `MuPDF` knows no system fonts and reads a font only from the folder of
 /// the page: [`print_html`] links it there as `fili-jost.ttf`; without it the headings fall back to the sans serif.
 fn jost() -> Option<String> {
     let out = Command::new("fc-match")
@@ -79,7 +79,7 @@ pub fn escape(text: &str) -> String {
 }
 
 /// A picture of the disk as a `data:` URI, for a page whose pictures must travel with it; `None` when it cannot be read
-/// or is not a picture MuPDF knows.
+/// or is not a picture `MuPDF` knows.
 pub fn data_uri(path: &Path) -> Option<String> {
     let ext = path.extension()?.to_str()?.to_ascii_lowercase();
     let mime = match ext.as_str() {
@@ -138,12 +138,11 @@ pub fn print_html(app_id: &str, title: &str, html: &str) -> io::Result<PathBuf> 
     let path = dir.join(name);
     std::fs::write(&path, html)?;
     let font = dir.join("fili-jost.ttf");
-    if !font.exists() {
-        if let Some(file) = jost() {
+    if !font.exists()
+        && let Some(file) = jost() {
             let _ = std::fs::remove_file(&font);
             let _ = std::os::unix::fs::symlink(file, &font);
         }
-    }
     spawn(app_id, title, &path, false)?;
     Ok(path)
 }

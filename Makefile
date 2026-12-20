@@ -4,9 +4,12 @@ QML = qml/Fili/UI
 export QMAKE ?= $(firstword $(wildcard /usr/lib/qt6/bin/qmake6 /usr/lib64/qt6/bin/qmake6))
 build:
 	cargo build
+# check: clippy pedantic and perf clean, warnings are errors (with and without Qt), then the tests
 check:
 	python3 -I scripts/check-module.py
 	cargo check --locked
+	cargo clippy --locked --all-targets --features editor -- -D warnings
+	cargo clippy --locked --all-targets --no-default-features -- -D warnings
 	scripts/run-tests.sh
 	cargo test --locked --no-default-features
 	cargo test --locked --features editor

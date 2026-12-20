@@ -114,13 +114,14 @@ fn percent_decoded(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         let hex = |c: u8| (c as char).to_digit(16);
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+        if b[i] == b'%' && i + 2 < b.len()
+            && let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                // Two hex digits: below 256
+                #[allow(clippy::cast_possible_truncation)]
                 out.push((h * 16 + l) as u8);
                 i += 3;
                 continue;
             }
-        }
         out.push(b[i]);
         i += 1;
     }
@@ -190,7 +191,7 @@ pub fn floated(text: &str, side: &str, width: u32) -> String {
     let mut out: Vec<String> = keys
         .iter()
         .filter(|k| !k.starts_with("float=") && !k.starts_with("width="))
-        .map(|k| k.to_string())
+        .map(std::string::ToString::to_string)
         .collect();
     if floats {
         let width = match (width, before) {

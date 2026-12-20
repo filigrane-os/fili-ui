@@ -56,7 +56,7 @@ pub fn send(proto: &str, id: &str, name: &str, paths: &str) {
 }
 
 /// How long the file made for a share is kept: a draft may read it long after the sheet closed
-const KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+const KEPT: Duration = Duration::from_hours(168);
 
 /// A file name out of a title: no separator, no control character, not hidden, 80 characters at most
 fn file_name(title: &str) -> String {
