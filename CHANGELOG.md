@@ -6,6 +6,9 @@
   edited (or the start of the block selection) up to it; `extendSelection(i)` and `anchorBlock`.
 - `FiliBlockEditor`: pressing the handle of an indented block no longer drops the block selection, so dragging the
   handle of any selected block moves all of them.
+- `FiliBlockProperties` and the `markdown::props` reader: a text property may hold several lines. It is shown in a
+  field that wraps (Shift+Enter for a new line) and written as a YAML literal block (`key: |-`); such blocks are read
+  back, `|` and `|+` too.
 
 ## 0.41.0
 
