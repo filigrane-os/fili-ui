@@ -439,6 +439,9 @@ FocusScope {
             it.focusAt(f.pos);
     }
     function ensureVisible(item, rect) {
+        // Mid-drag selection: scrolling moves the text under the still mouse, which extends the selection, which scrolls...
+        if (watcher.active)
+            return;
         const top = item.y + rect.y - list.contentY, bottom = top + rect.height;
         if (top < 0)
             list.contentY += top - 12;

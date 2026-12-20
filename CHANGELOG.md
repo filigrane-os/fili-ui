@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.42.1
+
+- `FiliBlockEditor`: selecting text with the mouse near the edge of the editor no longer makes the list scroll by itself
+  (following the cursor is paused while a button is held).
+
 ## 0.42.0
 
 - `FiliIconPicker` (new): every kit icon in a scrollable grid with a search field and an "Original icon" button;
