@@ -204,11 +204,64 @@ Column {
                 id: value
                 visible: line.modelData.kind !== "raw"
                 anchors { left: name.right; leftMargin: FiliTheme.space2; right: parent.right; rightMargin: 24; top: parent.top; topMargin: 2 }
-                height: line.pills ? chips.height + (line.suggest.length > 0 ? 26 : 0) : line.suggest.length > 0 ? 22 + 4 + 22 : 22
+                height: line.pills ? chips.height + (line.suggest.length > 0 ? 26 : 0) : line.suggest.length > 0 ? 22 + 4 + 22 : longText.visible ? longText.height : 22
 
+                // Text: wraps, as long as it needs; Shift+Enter starts a new line (written as a literal block), Enter or leaving
+                // the field keeps it, Esc puts back what is written
+                TextEdit {
+                    id: longText
+                    objectName: "propertyText"
+                    // Not `value`: the id of the item around it wins over a property of that name
+                    readonly property string stored: visible ? line.modelData.value : ""
+                    visible: !line.pills && !line.dropdown && !line.dated && line.type === "text" && line.modelData.kind === "text"
+                    width: parent.width
+                    height: Math.max(22, contentHeight + topPadding + bottomPadding)
+                    topPadding: 3
+                    bottomPadding: 3
+                    text: stored
+                    onStoredChanged: text = stored
+                    wrapMode: TextEdit.Wrap
+                    textFormat: TextEdit.PlainText
+                    font.family: FiliTheme.font
+                    font.pixelSize: FiliTheme.size
+                    color: FiliTheme.text
+                    selectionColor: FiliTheme.selectionText
+                    selectedTextColor: FiliTheme.text
+                    selectByMouse: true
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: line.modelData.key
+                    function commit() {
+                        if (text !== stored)
+                            panel.change({ value: [line.index, text.replace(/\s+$/, "")] });
+                        text = stored;
+                    }
+                    onActiveFocusChanged: if (!activeFocus) commit()
+                    Keys.onPressed: e => {
+                        if (e.key !== Qt.Key_Return && e.key !== Qt.Key_Enter && e.key !== Qt.Key_Escape)
+                            return;
+                        e.accepted = true;
+                        if (e.key === Qt.Key_Escape) {
+                            text = stored;
+                            focus = false;
+                        } else if (e.modifiers & Qt.ShiftModifier) {
+                            insert(cursorPosition, "\n");
+                        } else {
+                            commit();
+                            focus = false;
+                        }
+                    }
+                    Text {
+                        visible: longText.text === "" && longText.preeditText === ""
+                        y: longText.topPadding
+                        text: FiliHost.tr("Empty")
+                        font: longText.font
+                        color: FiliTheme.alpha(FiliTheme.muted, 0.7)
+                    }
+                }
                 Field {
                     id: written
-                    visible: !line.pills && !line.dropdown && !line.dated && (line.modelData.kind === "text" || line.modelData.kind === "date")
+                    visible: !line.pills && !line.dropdown && !line.dated && !longText.visible && (line.modelData.kind === "text" || line.modelData.kind === "date")
                     anchors { left: parent.left; right: actions.visible ? actions.left : parent.right; top: parent.top }
                     height: 22
                     verticalAlignment: TextInput.AlignVCenter

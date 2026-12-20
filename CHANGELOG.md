@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- `FiliBlockEditor`: Shift+click on another block (its text, handle or divider) selects the blocks from the one being
+  edited (or the start of the block selection) up to it; `extendSelection(i)` and `anchorBlock`.
+- `FiliBlockEditor`: pressing the handle of an indented block no longer drops the block selection, so dragging the
+  handle of any selected block moves all of them.
+- `FiliBlockProperties` and the `markdown::props` reader: a text property may hold several lines. It is shown in a
+  field that wraps (Shift+Enter for a new line) and written as a YAML literal block (`key: |-`); such blocks are read
+  back, `|` and `|+` too.
+- `FiliBlockEditor`: what is dropped on the text goes where the pointer is, shown by a caret while it is carried. A
+  file that is not an embed is a link at that place in the words, spaced from them; embeds are blocks after the block
+  they fell on, without an empty line after them. `dropKeys` and `itemDropped(key, drop, ticket)` let the host take
+  drags of its own (Carnet: a note of its list becomes a `[[link]]`), answered with `insertAt`; `dropPlace(x, y)`,
+  `takeDrop(drop)`, and `addFiles(urls, at, pos)` with a character position.
+
 ## 0.41.0
 
 - `FiliPaneTools`: faded over the text of the pane, full opacity while the pointer is on the tools.

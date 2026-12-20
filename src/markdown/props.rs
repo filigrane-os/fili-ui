@@ -1,5 +1,6 @@
 // The properties of a note (its front matter) as fields. A YAML subset, on purpose: `key: text`, `key: [a, b]` or a list
-// of `- a` lines, `key: true`. Anything else (nested values, comments, block text) is kept as it is and shown as source.
+// of `- a` lines, `key: true`, and text of several lines as a literal block (`key: |-`, then indented lines). Anything else
+// (nested values, comments, folded text) is kept as it is and shown as source.
 // An edit rewrites the lines of its own property; the others stay byte for byte.
 use serde::{Deserialize, Serialize};
 
@@ -125,7 +126,9 @@ fn read_one(lines: &[&str]) -> Prop {
         return p;
     };
     let below = &lines[1..];
-    let (kind, value, items) = if !below.is_empty() {
+    let (kind, value, items) = if let Some(text) = literal(rest, below) {
+        ("text", text, Vec::new())
+    } else if !below.is_empty() {
         let items: Option<Vec<String>> = below
             .iter()
             .map(|l| {
@@ -168,6 +171,46 @@ fn read_one(lines: &[&str]) -> Prop {
     p
 }
 
+/// The text of a literal block (`|`, `|-` or `|+` after the key, then indented lines); None for anything else
+fn literal(rest: &str, below: &[&str]) -> Option<String> {
+    if !matches!(rest, "|" | "|-" | "|+") {
+        return None;
+    }
+    let indent = below
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| l.len() - l.trim_start_matches(' ').len())
+        .min()?;
+    if indent == 0 {
+        return None;
+    }
+    let mut lines: Vec<&str> = below
+        .iter()
+        .map(|l| if l.trim().is_empty() { "" } else { &l[indent..] })
+        .collect();
+    // No line ending at the end: a field has none to show
+    while lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop();
+    }
+    Some(lines.join("\n"))
+}
+
+/// The lines of a literal block holding `value`, read back the same by `literal`
+fn literal_lines(key: &str, value: &str) -> Vec<String> {
+    let mut out = vec![format!("{key}: |-")];
+    out.extend(value.split('\n').map(|l| format!("  {l}")));
+    out
+}
+
+/// A typed value: its own line endings, none at the end
+fn typed_text(value: &str) -> String {
+    value
+        .replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .trim_end_matches('\n')
+        .to_string()
+}
+
 /// The properties of the lines of a front matter
 pub fn read(text: &str) -> Vec<Prop> {
     let lines: Vec<&str> = text.split('\n').collect();
@@ -175,11 +218,20 @@ pub fn read(text: &str) -> Vec<Prop> {
     let mut i = 0;
     while i < lines.len() {
         let mut end = i + 1;
-        if key_line(lines[i]).is_some() {
+        if let Some((_, rest)) = key_line(lines[i]) {
+            // In a literal block an empty line is part of the text when more of it follows
+            let block = matches!(rest, "|" | "|-" | "|+");
+            let more = |at: usize| {
+                lines[at..]
+                    .iter()
+                    .find(|l| !l.is_empty())
+                    .is_some_and(|l| l.starts_with(' '))
+            };
             while end < lines.len()
                 && (lines[end].starts_with([' ', '\t'])
                     || lines[end].starts_with("- ")
-                    || lines[end] == "-")
+                    || lines[end] == "-"
+                    || (block && lines[end].is_empty() && more(end)))
             {
                 end += 1;
             }
@@ -277,10 +329,11 @@ pub fn edit(text: &str, change: &Edit) -> String {
         }
         Edit::Value(i, value) => {
             if let Some(p) = props.get_mut(*i).filter(|p| p.kind != "raw") {
-                let value = value.replace(['\n', '\r'], " ");
-                // Typed as a list: it becomes one
-                p.source =
-                    if value.starts_with('[') && value.ends_with(']') && !value.starts_with("[[") {
+                let value = typed_text(value);
+                // Several lines: a literal block. Typed as a list: it becomes one
+                p.source = if value.contains('\n') {
+                    literal_lines(&p.key, &value)
+                } else if value.starts_with('[') && value.ends_with(']') && !value.starts_with("[[") {
                         vec![format!("{}: {value}", p.key)]
                     } else if value == "true" || value == "false" {
                         vec![format!("{}: {value}", p.key)]
@@ -291,8 +344,10 @@ pub fn edit(text: &str, change: &Edit) -> String {
         }
         Edit::Text(i, value) => {
             if let Some(p) = props.get_mut(*i).filter(|p| p.kind != "raw") {
-                let value = value.replace(['\n', '\r'], " ");
-                p.source = if is_date(&value) || value == "true" || value == "false" {
+                let value = typed_text(value);
+                p.source = if value.contains('\n') {
+                    literal_lines(&p.key, &value)
+                } else if is_date(&value) || value == "true" || value == "false" {
                     vec![format!("{}: \"{value}\"", p.key)]
                 } else {
                     vec![value_line(&p.key, &value)]
@@ -363,6 +418,32 @@ mod tests {
             let p = &read(&t)[0];
             assert_eq!((p.kind.as_str(), p.value.as_str()), ("text", value), "{t}");
         }
+    }
+
+    #[test]
+    fn text_of_several_lines_is_a_literal_block() {
+        let t = edit("k: 1\nnext: x", &Edit::Value(0, "one\n\ntwo: 2\n".into()));
+        assert_eq!(t, "k: |-\n  one\n  \n  two: 2\nnext: x");
+        let p = read(&t);
+        assert_eq!(
+            (p[0].kind.as_str(), p[0].value.as_str()),
+            ("text", "one\n\ntwo: 2")
+        );
+        assert_eq!(p[1].value, "x");
+        // As other programs write it: `|`, a deeper indent, a truly empty line
+        let p = read("k: |\n    a\n\n    b\nnext: x");
+        assert_eq!(
+            (p[0].kind.as_str(), p[0].value.as_str()),
+            ("text", "a\n\nb")
+        );
+        assert_eq!(p.len(), 2);
+        // Back to one line, and renamed: still read
+        assert_eq!(edit(&t, &Edit::Text(0, "short".into())), "k: short\nnext: x");
+        let t = edit("k: |-\n  a\n  b", &Edit::Name(0, "note".into()));
+        assert_eq!(t, "note: |-\n  a\n  b");
+        assert_eq!(read(&t)[0].value, "a\nb");
+        // Folded text stays source
+        assert_eq!(read("k: >\n  a\n  b")[0].kind, "raw");
     }
 
     #[test]
