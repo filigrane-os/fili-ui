@@ -110,6 +110,8 @@ fn doc_of(json: &QString) -> Result<doc::Doc, String> {
     serde_json::from_str(&json.to_string()).map_err(|e| e.to_string())
 }
 
+// The invokables of the QML object: the model lives in the arguments, `self` is only how QML reaches them
+#[allow(clippy::unused_self)]
 impl qobject::FiliMarkdown {
     pub fn load(&self, path: &QString) -> QString {
         let out = match std::fs::read_to_string(path.to_string()) {
@@ -207,15 +209,15 @@ impl qobject::FiliMarkdown {
     pub fn rewrite(&self, text: &QString, a: i32, b: i32, how: &QString) -> QString {
         let (text, a, b) = doc::rewrite(
             &text.to_string(),
-            a.max(0) as usize,
-            b.max(a).max(0) as usize,
+            usize::try_from(a.max(0)).unwrap_or(0),
+            usize::try_from(b.max(a).max(0)).unwrap_or(0),
             &how.to_string(),
         );
         QString::from(&serde_json::json!({ "text": text, "a": a, "b": b }).to_string())
     }
 
     pub fn resized(&self, line: &QString, width: i32, height: i32) -> QString {
-        let (w, h) = (width.max(0) as u32, height.max(0) as u32);
+        let (w, h) = (width.max(0).unsigned_abs(), height.max(0).unsigned_abs());
         QString::from(&insert::resized(&line.to_string(), w, h))
     }
 
@@ -232,7 +234,7 @@ impl qobject::FiliMarkdown {
 
     pub fn floated(&self, text: &QString, side: &QString, width: i32) -> QString {
         let (text, side) = (text.to_string(), side.to_string());
-        QString::from(&insert::floated(&text, &side, width.max(0) as u32))
+        QString::from(&insert::floated(&text, &side, width.max(0).unsigned_abs()))
     }
 
     pub fn web_address(&self, text: &QString) -> QString {

@@ -10,6 +10,7 @@ fn main() {
 }
 
 #[cfg(feature = "qml")]
+#[allow(clippy::too_many_lines)] // the build steps of the module, read top to bottom
 fn main() {
     // The token list lives here: dependents read it (DEP_FILI_UI_THEME_QML in their build script) to check their QML
     println!(

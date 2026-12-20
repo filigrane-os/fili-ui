@@ -11,6 +11,7 @@
 //! `<id>.toml` or `<id>/theme.toml`. A named theme changes the look only: its layout keys are ignored (see [`is_look`]).
 //! Plain Rust with no dependency, no Qt: `default-features = false` builds this module alone.
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::env;
 use std::path::{Path, PathBuf};
 
@@ -385,6 +386,7 @@ impl Layers {
     }
 
     /// The same layers with another theme in use (the live preview of Settings)
+    #[must_use]
     pub fn with_base(mut self, id: &str, base: &str) -> Layers {
         self.base_id = id.to_string();
         self.base = parse_sections(base);
@@ -397,7 +399,7 @@ impl Layers {
     pub fn base_modes(&self) -> Vec<String> {
         match get(&self.base, "meta", "modes") {
             Some(Val::List(l)) if !l.is_empty() => l.clone(),
-            _ => MODES.iter().map(|m| m.to_string()).collect(),
+            _ => MODES.iter().map(std::string::ToString::to_string).collect(),
         }
     }
 
@@ -478,7 +480,7 @@ impl Layers {
         out
     }
 
-    /// `[terminal.<mode>]`: palette (16 colours) and the colours of TERMINAL_KEYS, through the layers (a theme that
+    /// `[terminal.<mode>]`: palette (16 colours) and the colours of `TERMINAL_KEYS`, through the layers (a theme that
     /// does not draw the mode keeps the reference's)
     pub fn terminal(&self, mode: &str) -> BTreeMap<String, Val> {
         let section = format!("terminal.{mode}");
@@ -539,15 +541,13 @@ impl Layers {
 
     /// Display name of the theme in use
     pub fn base_name(&self) -> String {
-        get_str(&self.base, "meta", "name")
-            .map(str::to_string)
-            .unwrap_or_else(|| {
+        get_str(&self.base, "meta", "name").map_or_else(|| {
                 if self.base_id == DEFAULT_ID {
                     "Filigrane".into()
                 } else {
                     self.base_id.clone()
                 }
-            })
+            }, str::to_string)
     }
 
     /// Every token of `mode`, merged, plus the accent of the user (`accent`: a name of [`Layers::accents`]) resolved
@@ -576,7 +576,7 @@ impl Layers {
     pub fn json(&self) -> String {
         let mut out = String::from("{");
         for mode in MODES {
-            out.push_str(&format!("{}:{{", json_str(mode)));
+            let _ = write!(out, "{}:{{", json_str(mode));
             let mut first = true;
             for (key, kind) in KEYS {
                 let Some(v) = self.value(mode, key, *kind) else {
@@ -630,12 +630,13 @@ impl Layers {
                 .join(","),
         );
         out.push_str("},\"meta\":{");
-        out.push_str(&format!(
+        let _ = write!(
+            out,
             "\"id\":{},\"name\":{},\"found\":{}",
             json_str(&self.base_id),
             json_str(&self.base_name()),
             self.base_found
-        ));
+        );
         out.push_str("}}");
         out
     }
@@ -796,7 +797,7 @@ fn rgb(c: &str) -> Option<(f64, f64, f64)> {
     let n = |i: usize| {
         u8::from_str_radix(&h[i..i + 2], 16)
             .ok()
-            .map(|v| v as f64 / 255.0)
+            .map(|v| f64::from(v) / 255.0)
     };
     Some((n(0)?, n(2)?, n(4)?))
 }
@@ -826,6 +827,8 @@ fn over(top: &str, alpha: f64, under: &str) -> String {
     let (Some(t), Some(u)) = (rgb(top), rgb(under)) else {
         return under.to_string();
     };
+    // Channels and alpha are in 0..=1, so the mix is in 0..=255
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let mix = |t: f64, u: f64| ((t * alpha + u * (1.0 - alpha)) * 255.0).round() as u8;
     format!(
         "#{:02x}{:02x}{:02x}",
@@ -849,13 +852,15 @@ const SECTIONS: &[&str] = &[
 
 /// Validate a theme file: syntax, known sections and keys, value formats, contrast (WCAG AA) of each mode it draws,
 /// wallpaper. `dir` is the folder of the theme (for the wallpaper); None skips that check.
+// One arm per section and key: the accepted keys read as a table, so several arms are empty on purpose
+#[allow(clippy::too_many_lines, clippy::match_same_arms)]
 pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
     let mut issues = Vec::new();
     let mut err = |m: String| {
         issues.push(Issue {
             error: true,
             message: m,
-        })
+        });
     };
     for (n, line) in text.lines().enumerate() {
         let l = strip_comment(line).trim();
@@ -893,7 +898,7 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
                 "theme" | "theme.dark" | "theme.light" => {
                     match KEYS.iter().find(|(k, _)| k == key) {
                         None if key == "base" && sec == "theme" => {
-                            err(format!("{at}: a theme cannot name another theme"))
+                            err(format!("{at}: a theme cannot name another theme"));
                         }
                         None if key == "palette" && sec != "theme" => warnings
                             .push(format!("{at}: put the palette in [terminal.{}]", &sec[6..])),

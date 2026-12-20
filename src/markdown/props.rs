@@ -119,7 +119,7 @@ fn read_one(lines: &[&str]) -> Prop {
     let mut p = Prop {
         kind: "raw".into(),
         value: lines.join("\n"),
-        source: lines.iter().map(|l| l.to_string()).collect(),
+        source: lines.iter().map(std::string::ToString::to_string).collect(),
         ..Prop::default()
     };
     let Some((key, rest)) = key_line(lines[0]) else {
@@ -333,9 +333,10 @@ pub fn edit(text: &str, change: &Edit) -> String {
                 // Several lines: a literal block. Typed as a list: it becomes one
                 p.source = if value.contains('\n') {
                     literal_lines(&p.key, &value)
-                } else if value.starts_with('[') && value.ends_with(']') && !value.starts_with("[[") {
-                        vec![format!("{}: {value}", p.key)]
-                    } else if value == "true" || value == "false" {
+                } else if (value.starts_with('[') && value.ends_with(']') && !value.starts_with("[["))
+                    || value == "true"
+                    || value == "false"
+                {
                         vec![format!("{}: {value}", p.key)]
                     } else {
                         vec![value_line(&p.key, &value)]

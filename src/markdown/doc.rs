@@ -6,6 +6,7 @@
 // Kinds: front (front matter, kept as source), heading, para, bullet, number, todo, quote, callout, code, rule, table (kept
 // as source). Every block ends with a newline; `blanks` counts the empty lines after it (-1: chosen when written).
 use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -25,7 +26,7 @@ pub struct Block {
     pub checked: bool,
     /// Info string of a code fence, type of a callout
     pub lang: String,
-    /// Fence of a code block ("```", "~~~~")
+    /// Fence of a code block (three backticks or more, "~~~~")
     pub fence: String,
     /// Title of a callout, with its fold sign ("-" or "+") kept in `fold`
     pub title: String,
@@ -67,11 +68,12 @@ fn heading(l: &str) -> Option<(u32, &str)> {
     if !(1..=6).contains(&n) {
         return None;
     }
+    let level = u32::try_from(n).ok()?;
     let rest = &t[n..];
     if rest.is_empty() {
-        Some((n as u32, ""))
+        Some((level, ""))
     } else if let Some(r) = rest.strip_prefix(' ').or_else(|| rest.strip_prefix('\t')) {
-        Some((n as u32, r))
+        Some((level, r))
     } else {
         None
     }
@@ -118,7 +120,7 @@ fn list_item(l: &str) -> Option<Item<'_>> {
     let (marker, number, after) = if let Some(c) = t.chars().next().filter(|c| "-*+".contains(*c)) {
         (c.to_string(), 0, &t[1..])
     } else {
-        let digits = t.chars().take_while(|c| c.is_ascii_digit()).count();
+        let digits = t.chars().take_while(char::is_ascii_digit).count();
         if digits == 0 || digits > 9 {
             return None;
         }
@@ -211,10 +213,12 @@ fn take_gap(lines: &[&str], i: &mut usize, b: &mut Block) {
         b.raw.push('\n');
         b.raw.push_str(l);
     }
-    b.blanks = (gap.len() - kept) as i32;
+    b.blanks = i32::try_from(gap.len() - kept).unwrap_or(i32::MAX);
 }
 
 /// Splits a note into blocks
+// One pass over the lines, a branch per kind of block; b, f, i, l, w are the usual block/fence/index/line/width
+#[allow(clippy::too_many_lines, clippy::many_single_char_names)]
 pub fn parse(src: &str) -> Doc {
     let mut doc = Doc {
         no_final_newline: !src.is_empty() && !src.ends_with('\n'),
@@ -228,13 +232,13 @@ pub fn parse(src: &str) -> Doc {
         i += 1;
     }
     // Front matter: only on the first line
-    if i == 0 && lines.first() == Some(&"---") {
-        if let Some(end) = lines
+    if i == 0 && lines.first() == Some(&"---")
+        && let Some(end) = lines
             .iter()
             .skip(1)
             .position(|l| *l == "---" || *l == "...")
         {
-            let body = &lines[1..end + 1];
+            let body = &lines[1..=end];
             let mut b = Block {
                 kind: "front".into(),
                 text: body.join("\n"),
@@ -245,14 +249,13 @@ pub fn parse(src: &str) -> Doc {
             take_gap(&lines, &mut i, &mut b);
             doc.blocks.push(b);
         }
-    }
     // Indentation of the open list items, to give each nested item its depth
     let mut stack: Vec<usize> = Vec::new();
     while i < lines.len() {
         let start = i;
         let l = lines[i];
         let mut b = Block::default();
-        if !(list_item(l).is_some()) {
+        if list_item(l).is_none() {
             stack.clear();
         }
         if let Some((level, text)) = heading(l) {
@@ -262,14 +265,14 @@ pub fn parse(src: &str) -> Doc {
             i += 1;
         } else if let Some((f, info)) = fence(l) {
             b.kind = "code".into();
-            b.fence = f.clone();
+            b.fence = f;
             b.lang = info.to_string();
             i += 1;
             let body_start = i;
-            let c = f.chars().next().unwrap_or('`');
+            let c = b.fence.chars().next().unwrap_or('`');
             while i < lines.len()
                 && !fence(lines[i]).is_some_and(|(g, info)| {
-                    g.starts_with(c) && g.len() >= f.len() && info.is_empty()
+                    g.starts_with(c) && g.len() >= b.fence.len() && info.is_empty()
                 })
             {
                 i += 1;
@@ -313,7 +316,7 @@ pub fn parse(src: &str) -> Doc {
             if stack.last() != Some(&w) {
                 stack.push(w);
             }
-            b.depth = stack.len() as u32 - 1;
+            b.depth = u32::try_from(stack.len() - 1).unwrap_or(u32::MAX);
             b.kind = match (item.number, item.todo) {
                 (_, Some(_)) => "todo",
                 (0, None) => "bullet",
@@ -321,7 +324,7 @@ pub fn parse(src: &str) -> Doc {
             }
             .into();
             b.indent = item.indent.to_string();
-            b.marker = item.marker.clone();
+            b.marker.clone_from(&item.marker);
             b.number = item.number;
             b.checked = item.todo == Some(true);
             let mut text = vec![item.text.to_string()];
@@ -544,20 +547,17 @@ pub fn rewrite(text: &str, a: usize, b: usize, how: &str) -> (String, usize, usi
         }
     }
     let part = &text[from..to];
-    let made = match how {
-        "clear" => clear_marks(part),
-        _ => {
-            let mut out = String::new();
-            let mut rest = part;
-            while let Some(link) = rest.find("](") {
-                let end = rest[link..].find(')').map_or(rest.len(), |e| link + e + 1);
-                out.push_str(&recase(&rest[..link], how));
-                out.push_str(&rest[link..end]);
-                rest = &rest[end..];
-            }
-            out.push_str(&recase(rest, how));
-            out
+    let made = if how == "clear" { clear_marks(part) } else {
+        let mut out = String::new();
+        let mut rest = part;
+        while let Some(link) = rest.find("](") {
+            let end = rest[link..].find(')').map_or(rest.len(), |e| link + e + 1);
+            out.push_str(&recase(&rest[..link], how));
+            out.push_str(&rest[link..end]);
+            rest = &rest[end..];
         }
+        out.push_str(&recase(rest, how));
+        out
     };
     let start = text[..from].encode_utf16().count();
     let end = start + made.encode_utf16().count();
@@ -727,6 +727,8 @@ fn escape_block_marker(text: &str) -> (String, Option<usize>) {
     }
 }
 
+// One flag per look a character can have, combined freely
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Copy, Default, PartialEq)]
 struct Style {
     bold: bool,
@@ -741,8 +743,11 @@ struct Style {
 
 /// Inline Markdown of the block being edited as rich text that keeps every character where it is (one character of the
 /// rich text for one of the source, a paragraph per line): emphasis, strike, code, links show as they will look, their
-/// marks (`**`, `_`, backticks, brackets) stay, greyed. The cursor positions of the TextEdit are those of the source.
+/// marks (`**`, `_`, backticks, brackets) stay, greyed. The cursor positions of the `TextEdit` are those of the source.
+// One walk of the inline tree then one of the characters; s, e, k, n, o are start/end/index/node/options
+#[allow(clippy::too_many_lines, clippy::many_single_char_names)]
 pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
+    use comrak::nodes::NodeValue as V;
     let (src, shift) = escape_block_marker(text);
     let starts: Vec<usize> = std::iter::once(0)
         .chain(text.match_indices('\n').map(|(i, _)| i + 1))
@@ -777,10 +782,9 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
         }
         (s < e && e <= text.len()).then_some((s, e))
     };
-    use comrak::nodes::NodeValue as V;
     for n in root.descendants() {
-        let value = n.data().value.clone();
-        let set: fn(&mut Style) = match value {
+        // Matched in place: cloning the value would copy the text of every node, on every key press
+        let set: fn(&mut Style) = match &n.data().value {
             V::Strong(_) => |s| s.bold = true,
             V::Emph(_) => |s| s.italic = true,
             V::Strikethrough(_) => |s| s.strike = true,
@@ -793,7 +797,7 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
         for x in &mut st[s..e] {
             set(x);
         }
-        if let V::Code(_) = value {
+        if matches!(n.data().value, V::Code(_)) {
             // The backticks around the code
             let ticks = text[s..e].chars().take_while(|c| *c == '`').count();
             for k in (s..s + ticks).chain(e - ticks.min(e - s)..e) {
@@ -854,9 +858,9 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
             c.push_str("background-color:#55ffd166;");
         }
         if s.marker {
-            c.push_str(&format!("color:{muted};"));
+            let _ = write!(c, "color:{muted};");
         } else if s.link || s.tag {
-            c.push_str(&format!("color:{accent};"));
+            let _ = write!(c, "color:{accent};");
         }
         c
     };
@@ -876,7 +880,7 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
             if c.is_empty() {
                 out.push_str(run);
             } else {
-                out.push_str(&format!("<span style=\"{c}\">{run}</span>"));
+                let _ = write!(out, "<span style=\"{c}\">{run}</span>");
             }
             run.clear();
         };
@@ -927,9 +931,9 @@ fn tags(html: &str, accent: &str, days: bool) -> String {
                 .iter()
                 .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '/'))
                 .count();
-            if len > 0 && !chars[i + 1..i + 1 + len].iter().all(|c| c.is_ascii_digit()) {
+            if len > 0 && !chars[i + 1..i + 1 + len].iter().all(char::is_ascii_digit) {
                 let tag: String = chars[i..i + 1 + len].iter().collect();
-                out.push_str(&format!("<span style=\"color:{accent}\">{tag}</span>"));
+                let _ = write!(out, "<span style=\"color:{accent}\">{tag}</span>");
                 i += 1 + len;
                 continue;
             }
@@ -943,7 +947,7 @@ fn tags(html: &str, accent: &str, days: bool) -> String {
             && day_at(&chars[i..])
         {
             let day: String = chars[i..i + 10].iter().collect();
-            out.push_str(&format!("<a href=\"date:{day}\">{day}</a>"));
+            let _ = write!(out, "<a href=\"date:{day}\">{day}</a>");
             i += 10;
             continue;
         }
@@ -1017,7 +1021,7 @@ mod tests {
     #[test]
     fn edited_blocks_are_rendered_from_their_fields() {
         let mut d = parse(NOTE);
-        for b in d.blocks.iter_mut() {
+        for b in &mut d.blocks {
             b.dirty = true;
         }
         // Rendering every block from its fields reads back as the same blocks

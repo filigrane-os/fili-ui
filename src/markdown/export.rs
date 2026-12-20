@@ -4,6 +4,7 @@
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, format_commonmark, format_html, parse_document};
 use serde::Serialize;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default, Serialize)]
@@ -121,12 +122,11 @@ fn unescape(markdown: &str) -> String {
             if c == '`' {
                 code = !code;
             }
-            if c == '\\' && !code {
-                if let Some(next) = chars.next_if(char::is_ascii_punctuation) {
+            if c == '\\' && !code
+                && let Some(next) = chars.next_if(char::is_ascii_punctuation) {
                     out.push(next);
                     continue;
                 }
-            }
             out.push(c);
         }
     }
@@ -234,7 +234,7 @@ fn embeds(text: &str) -> String {
         let name = rest[i + 3..i + 3 + n].split('|').next().unwrap_or("");
         out.push_str(&rest[..i]);
         if is_image(name) {
-            out.push_str(&format!("![{name}](<{name}>)"));
+            let _ = write!(out, "![{name}](<{name}>)");
         } else {
             out.push_str(name);
         }
@@ -253,6 +253,8 @@ fn scheme(url: &str) -> Option<String> {
     .then(|| s.to_ascii_lowercase())
 }
 
+// b, i, j, h, l: bytes, positions and the two hex digits
+#[allow(clippy::many_single_char_names)]
 fn percent_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -261,6 +263,8 @@ fn percent_decode(s: &str) -> String {
         let hex = |j: usize| b.get(j).and_then(|c| (*c as char).to_digit(16));
         match (b[i], hex(i + 1), hex(i + 2)) {
             (b'%', Some(h), Some(l)) => {
+                // Two hex digits: below 256
+                #[allow(clippy::cast_possible_truncation)]
                 out.push((h * 16 + l) as u8);
                 i += 3;
             }
@@ -364,16 +368,13 @@ fn clean<'a>(root: &'a AstNode<'a>, base: Option<&Path>, attachments: &mut Vec<A
                 Some("http" | "https") => Change::Keep,
                 _ => match local_image(&l.url, base) {
                     Some(path) => {
-                        let cid = match attachments.iter().find(|a| a.path == path) {
-                            Some(a) => a.cid.clone(),
-                            None => {
-                                let cid = format!("image{}@filigrane", attachments.len() + 1);
-                                attachments.push(Attachment {
-                                    cid: cid.clone(),
-                                    path,
-                                });
-                                cid
-                            }
+                        let cid = if let Some(a) = attachments.iter().find(|a| a.path == path) { a.cid.clone() } else {
+                            let cid = format!("image{}@filigrane", attachments.len() + 1);
+                            attachments.push(Attachment {
+                                cid: cid.clone(),
+                                path,
+                            });
+                            cid
                         };
                         Change::Url(format!("cid:{cid}"))
                     }

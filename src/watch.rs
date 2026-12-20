@@ -6,7 +6,9 @@
 //! failure with its cause, to be written in the application's journal.
 
 use std::ffi::CString;
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
@@ -23,22 +25,23 @@ pub fn failure_message(dir: &Path, step: &str, error: &io::Error) -> String {
     format!("cannot follow {} ({step}: {error}){hint}; changes will be missed until the application restarts", dir.display())
 }
 
-/// Creates the watch on `dir`; the error text is [`failure_message`].
-fn open(dir: &Path, mask: u32) -> Result<i32, String> {
+/// Creates the watch on `dir`, as a file whose reads are batches of events (closed when dropped); the error text is
+/// [`failure_message`].
+#[allow(unsafe_code)] // the two inotify calls have no safe API in std
+fn open(dir: &Path, mask: u32) -> Result<File, String> {
     let path = CString::new(dir.as_os_str().as_bytes()).map_err(|_| format!("cannot follow {}: invalid path", dir.display()))?;
-    // SAFETY: plain system calls on a valid C string
-    unsafe {
-        let fd = libc::inotify_init1(libc::IN_CLOEXEC);
-        if fd < 0 {
-            return Err(failure_message(dir, "inotify_init1", &io::Error::last_os_error()));
-        }
-        if libc::inotify_add_watch(fd, path.as_ptr(), mask) < 0 {
-            let error = io::Error::last_os_error();
-            libc::close(fd);
-            return Err(failure_message(dir, "inotify_add_watch", &error));
-        }
-        Ok(fd)
+    // SAFETY: a plain system call with a flag, no memory of ours
+    let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
+    if fd < 0 {
+        return Err(failure_message(dir, "inotify_init1", &io::Error::last_os_error()));
     }
+    // SAFETY: `fd` was just created and nothing else owns it
+    let fd = unsafe { OwnedFd::from_raw_fd(fd) };
+    // SAFETY: a live descriptor and a NUL-terminated path alive for the call
+    if unsafe { libc::inotify_add_watch(fd.as_raw_fd(), path.as_ptr(), mask) } < 0 {
+        return Err(failure_message(dir, "inotify_add_watch", &io::Error::last_os_error()));
+    }
+    Ok(File::from(fd))
 }
 
 /// Follows `dir` (files written, moved in or created) on a thread blocked on the kernel, so nothing wakes up while nothing
@@ -52,19 +55,17 @@ pub fn watch_dir(
     let dir = dir.to_path_buf();
     std::thread::spawn(move || {
         let mask = libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE;
-        let fd = match open(&dir, mask) {
-            Ok(fd) => fd,
+        let mut events = match open(&dir, mask) {
+            Ok(events) => events,
             Err(why) => return on_failure(why),
         };
         let mut buf = [0u8; 4096];
-        // SAFETY: `buf` is valid for its length
-        while unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } > 0 {
+        // The file closes the descriptor when the thread ends
+        while matches!(events.read(&mut buf), Ok(n) if n > 0) {
             if !on_change() {
                 break;
             }
         }
-        // SAFETY: `fd` is ours
-        unsafe { libc::close(fd) };
     });
 }
 
