@@ -75,4 +75,5 @@ FiliLinkCard 1.0 FiliLinkCard.qml
 FiliChip 1.0 FiliChip.qml
 FiliPropertyTypes 1.0 FiliPropertyTypes.qml
 FiliOptionPicker 1.0 FiliOptionPicker.qml
+FiliIconPicker 1.0 FiliIconPicker.qml
 FiliDatePicker 1.0 FiliDatePicker.qml

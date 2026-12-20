@@ -15,10 +15,11 @@
 //    (`tabDropped(index, drop)`; hovering one for `springDelay` ms selects it, so the target can be chosen in the view).
 //  - something of the owner dragged over the row (such as a pane): `indexAt(x, y)` (window coordinates) says which tab is under the
 //    pointer (`count` past the last one, -1 off the row) and `dropTarget` marks it (`count`: the + button or the space after the tabs).
-// model = [label, …] or [{ label, count, icon, iconColor, spin, closable }, …] (`count`: a muted figure after the label, such as unread
+// model = [label, …] or [{ label, count, icon, iconColor, spin, closable, compact }, …] (`count`: a muted figure after the label, such as unread
 // messages; `icon`: the name of a FiliIcon shown before the label, in `iconColor` (a colour, `textSecondary` by default), turning
 // while `spin` is true and the window is active: a command running, a conversation loading; `dots`: colours of small discs shown
-// before the label, such as the platforms of a conversation).
+// before the label, such as the platforms of a conversation; `compact`: the tab is only its icon, `compactWidth` wide, its label
+// in the tooltip and no ×, such as a pinned tab: it still closes with a middle click or Delete when `closable`).
 // Tab and Left / Right choose a tab, Return or Space too.
 import QtQuick
 import QtQuick.Window
@@ -39,7 +40,11 @@ Rectangle {
         const p = strip.mapFromItem(null, x, y);
         if (!visible || p.y < 0 || p.y > bar.height || p.x < 0 || p.x > strip.width)
             return -1;
-        return Math.max(0, Math.min(count, Math.floor((p.x + scrollX) / slot)));
+        const at = p.x + scrollX;
+        for (let i = 0; i < count; i++)
+            if (at < lefts[i + 1])
+                return i;
+        return count;
     }
     signal tabClicked(int index)
     signal closeRequested(int index)
@@ -60,20 +65,54 @@ Rectangle {
 
     readonly property int count: model.length
     readonly property int addWidth: addable ? 36 + FiliTheme.borderWidth : 0
-    // Equal widths, like Casier's tabs: the row shrinks to 80 before it overflows
+    // A compact tab (`compact: true`): its icon alone, square with the band
+    property real compactWidth: FiliTheme.tabBarHeight
+    function compactOf(m) { return typeof m === "object" && m !== null && !!m.compact; }
+    readonly property var compacts: (model || []).map(m => bar.compactOf(m))
+    readonly property int compactCount: compacts.filter(c => c).length
+    // Equal widths for the other tabs, like Casier's tabs: the row shrinks to 80 before it overflows
     property real maxTabWidth: 180
-    readonly property real tabWidth: Math.max(80, Math.min(maxTabWidth, (width - 2 * FiliTheme.margin - addWidth) / Math.max(1, count) - FiliTheme.borderWidth))
+    readonly property real tabWidth: Math.max(80, Math.min(maxTabWidth, (width - 2 * FiliTheme.margin - addWidth - compactCount * (compactWidth + FiliTheme.borderWidth)) / Math.max(1, count - compactCount) - FiliTheme.borderWidth))
+    // The room of a tab that is not compact, its line included
     readonly property real slot: tabWidth + FiliTheme.borderWidth
+    function widthOf(i) { return compacts[i] ? compactWidth : tabWidth; }
+    function slotOf(i) { return widthOf(i) + FiliTheme.borderWidth; }
+    // Where each tab starts in the row; lefts[count] is the end of the last one
+    readonly property var lefts: {
+        const l = [];
+        let x = 0;
+        for (let i = 0; i < count; i++) {
+            l.push(x);
+            x += compacts[i] ? compactWidth + FiliTheme.borderWidth : slot;
+        }
+        l.push(x);
+        return l;
+    }
+    function leftOf(i) { return lefts[Math.max(0, Math.min(i, count))]; }
+    // The place a tab picked at `from` takes when moved by `dx`: once its leading edge is past the middle of a tab, it takes that
+    // tab's place (an edge, not its middle: a wide tab still passes a compact one at the start of the row)
+    function placeOf(from, dx) {
+        const left = leftOf(from) + dx, right = left + slotOf(from);
+        let to = from;
+        for (let j = 0; j < count; j++) {
+            const mid = leftOf(j) + slotOf(j) / 2;
+            if (j > from && dx > 0 && right >= mid)
+                to++;
+            else if (j < from && dx < 0 && left <= mid)
+                to--;
+        }
+        return to;
+    }
 
     // More tabs than room (each tab keeps 80 at least): the wheel scrolls the row, and the current tab is brought into view
     property real scrollX: 0
     readonly property real viewWidth: width - 2 * FiliTheme.margin
-    readonly property real contentWidth: count * slot + addWidth
+    readonly property real contentWidth: lefts[count] + addWidth
     readonly property bool overflows: contentWidth - FiliTheme.space3 > viewWidth + 0.5
     function clampScroll(v) { return Math.max(0, Math.min(v, Math.max(0, contentWidth - FiliTheme.space3 - viewWidth))); }
     function showCurrent() {
         if (!overflows) { scrollX = 0; return; }
-        const left = currentIndex * slot, right = left + tabWidth;
+        const left = leftOf(currentIndex), right = left + widthOf(currentIndex);
         if (left < scrollX) scrollX = clampScroll(left);
         else if (right > scrollX + viewWidth) scrollX = clampScroll(right - viewWidth);
         else scrollX = clampScroll(scrollX);
@@ -96,9 +135,9 @@ Rectangle {
         if (dragFrom < 0 || i === dragFrom)
             return 0;
         if (dragFrom < i && i <= dragTo)
-            return -slot;
+            return -slotOf(dragFrom);
         if (dragTo <= i && i < dragFrom)
-            return slot;
+            return slotOf(dragFrom);
         return 0;
     }
 
@@ -123,8 +162,9 @@ Rectangle {
                 required property int index
                 readonly property bool current: index === bar.currentIndex
                 readonly property bool picked: bar.dragFrom === index
-                x: index * bar.slot - bar.scrollX + (picked ? bar.dragDx : bar.shiftOf(index))
-                width: bar.tabWidth
+                readonly property bool compact: bar.compacts[index] === true
+                x: bar.leftOf(index) - bar.scrollX + (picked ? bar.dragDx : bar.shiftOf(index))
+                width: bar.widthOf(index)
                 height: strip.height
                 z: picked ? 10 : 0
                 opacity: picked && bar.leaving ? 0.45 : picked ? 0.9 : 1
@@ -179,18 +219,47 @@ Rectangle {
                 FiliIcon {
                     id: tabIcon
                     visible: name !== ""
-                    anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                    anchors { left: tab.compact ? undefined : parent.left; leftMargin: FiliTheme.space3; horizontalCenter: tab.compact ? parent.horizontalCenter : undefined; verticalCenter: parent.verticalCenter }
                     name: bar.iconOf(tab.modelData)
-                    size: 12
-                    color: typeof tab.modelData === "object" && tab.modelData.iconColor ? tab.modelData.iconColor : FiliTheme.textSecondary
+                    size: tab.compact ? 16 : 12
+                    color: typeof tab.modelData === "object" && tab.modelData.iconColor ? tab.modelData.iconColor : tab.compact && tab.current ? FiliTheme.text : FiliTheme.textSecondary
                     RotationAnimator on rotation {
                         running: typeof tab.modelData === "object" && !!tab.modelData.spin && !!Window.window && Window.window.active
                         from: 0; to: 360; duration: 1400; loops: Animation.Infinite
                     }
                 }
+                // A compact tab without icon: the first letter of its label
+                Text {
+                    visible: tab.compact && !tabIcon.visible
+                    anchors.centerIn: parent
+                    text: bar.labelOf(tab.modelData).charAt(0).toUpperCase()
+                    font.family: FiliTheme.font
+                    font.pixelSize: FiliTheme.sizeList
+                    font.weight: FiliTheme.weightAccent
+                    color: tab.current ? FiliTheme.text : FiliTheme.textSecondary
+                }
+                // The label of a compact tab, in the window's tooltip (its `showTip`, as FiliIconButton)
+                Timer {
+                    id: tipTimer
+                    interval: 450
+                    onTriggered: {
+                        const w = tab.Window.window;
+                        if (w && w.showTip)
+                            w.showTip(tab, bar.labelOf(tab.modelData));
+                    }
+                }
+                function hideTip() {
+                    tipTimer.stop();
+                    const w = tab.Window.window;
+                    if (w && w.hideTip)
+                        w.hideTip(tab);
+                }
+                readonly property bool tipWanted: compact && area.containsMouse && bar.dragFrom < 0
+                onTipWantedChanged: tipWanted ? tipTimer.restart() : hideTip()
+                Component.onDestruction: hideTip()
                 Row {
                     id: tabDots
-                    visible: bar.dotsOf(tab.modelData).length > 0
+                    visible: !tab.compact && bar.dotsOf(tab.modelData).length > 0
                     anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
                     spacing: 2
                     Repeater {
@@ -214,6 +283,7 @@ Rectangle {
                 }
                 Text {
                     id: label
+                    visible: !tab.compact
                     anchors { left: tabDots.visible ? tabDots.right : tabIcon.visible ? tabIcon.right : parent.left; leftMargin: tabDots.visible || tabIcon.visible ? FiliTheme.space2 : FiliTheme.space4; right: countText.visible ? countText.left : closeX.left; rightMargin: FiliTheme.space1; verticalCenter: parent.verticalCenter }
                     text: bar.labelOf(tab.modelData)
                     elide: Text.ElideRight
@@ -224,7 +294,7 @@ Rectangle {
                 }
                 Text {
                     id: countText
-                    visible: text !== "" && !closeX.visible
+                    visible: text !== "" && !closeX.visible && !tab.compact
                     anchors { right: parent.right; rightMargin: FiliTheme.space4; verticalCenter: parent.verticalCenter }
                     text: bar.countOf(tab.modelData)
                     font.family: FiliTheme.font
@@ -241,27 +311,28 @@ Rectangle {
                     preventStealing: wasDrag
                     cursorShape: bar.dragFrom === tab.index ? Qt.ClosedHandCursor : Qt.ArrowCursor
                     // Far from the bar (above, well below it, or outside the window): the tab will become a window
-                    function outside(e) {
-                        const p = area.mapToItem(null, e.x, e.y), w = Window.window;
+                    function outsideAt(p) {
+                        const w = Window.window;
                         return p.y < -24 || p.y > bar.mapToItem(null, 0, bar.height).y + 48 || p.x < -24 || (!!w && p.x > w.width + 24);
                     }
                     onPressed: e => {
+                        tab.hideTip();
                         pressX = area.mapToItem(bar, e.x, 0).x;
                         wasDrag = false;
                     }
                     onPositionChanged: e => {
                         if (!pressed || !(pressedButtons & Qt.LeftButton))
                             return;
-                        const dx = area.mapToItem(bar, e.x, 0).x - pressX;
-                        if (bar.dragFrom < 0 && Math.abs(dx) < 8 && !outside(e))
+                        // Window point taken before the tab moves: the event is relative to where the tab was
+                        const dx = area.mapToItem(bar, e.x, 0).x - pressX, p = area.mapToItem(null, e.x, e.y);
+                        if (bar.dragFrom < 0 && Math.abs(dx) < 8 && !outsideAt(p))
                             return;
                         bar.dragFrom = tab.index;
                         wasDrag = true;
                         // Stays in the row: from the first to the last tab
-                        bar.dragDx = Math.max(-tab.index * bar.slot, Math.min((bar.count - 1 - tab.index) * bar.slot, dx));
-                        bar.dragTo = Math.max(0, Math.min(bar.count - 1, tab.index + Math.round(bar.dragDx / bar.slot)));
-                        bar.leaving = (bar.detachable || !!bar.dropInto) && outside(e);
-                        const p = area.mapToItem(null, e.x, e.y);
+                        bar.dragDx = Math.max(-bar.leftOf(tab.index), Math.min(bar.leftOf(bar.count) - bar.slotOf(tab.index) - bar.leftOf(tab.index), dx));
+                        bar.dragTo = Math.max(0, Math.min(bar.count - 1, bar.placeOf(tab.index, bar.dragDx)));
+                        bar.leaving = (bar.detachable || !!bar.dropInto) && outsideAt(p);
                         bar.tabDragMoved(tab.index, p.x, p.y);
                     }
                     onReleased: e => {
@@ -308,7 +379,7 @@ Rectangle {
                 // The ×: on hover and on the current tab
                 Text {
                     id: closeX
-                    visible: bar.closableOf(tab.modelData) && (area.containsMouse || xHit.containsMouse || tab.current)
+                    visible: !tab.compact && bar.closableOf(tab.modelData) && (area.containsMouse || xHit.containsMouse || tab.current)
                     anchors { right: parent.right; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
                     text: "×"
                     font.pixelSize: 16
@@ -327,7 +398,7 @@ Rectangle {
         // The + button after the last tab
         Rectangle {
             visible: bar.addable
-            x: bar.count * bar.slot - bar.scrollX
+            x: bar.leftOf(bar.count) - bar.scrollX
             width: 36
             height: strip.height
             color: addArea.containsMouse || bar.dropTarget === bar.count ? FiliTheme.surfaceHover : "transparent"
