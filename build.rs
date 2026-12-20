@@ -81,6 +81,7 @@ fn main() {
         "FiliChip",
         "FiliPropertyTypes",
         "FiliOptionPicker",
+        "FiliIconPicker",
         "FiliDatePicker",
     ];
     let mut module = QmlModule::new("Fili.UI")

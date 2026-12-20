@@ -13,10 +13,10 @@ Every Filigrane application uses it; the current version is in `Cargo.toml` and 
 | Values and fields | `FiliSlider`, `FiliTextField`, `FiliProgressBar` |
 | Text | `FiliBlockSelect` (Ctrl + drag: block selection of a read-only text), `FiliTranscript` (the "Text" view: messages as one selectable text) |
 | Picking | `FiliPicker` (the set of picked items, Shift+click range), `FiliPickBar` ("3 selected", Copy, Cancel) |
-| Dialogs, menus, cards | `FiliDialog`, `FiliShareSheet` (Share: Facteur, Conversations, Bluetooth, LocalSend), `FiliMenu` (context menu with submenus), `FiliAboutCard`, `FiliShortcutsCard` |
+| Dialogs, menus, cards | `FiliDialog`, `FiliShareSheet` (Share: Facteur, Conversations, Bluetooth, LocalSend), `FiliMenu` (context menu with submenus), `FiliIconPicker` (every icon, search and grid), `FiliAboutCard`, `FiliShortcutsCard` |
 | Window actions, assistant, logs | `FiliWindowPanel`, `FiliLiaButton`, `FiliDebugPanel` |
 | Shell cards | `FiliTooltip` (`FiliTooltipCard`), `FiliPanel` (`FiliPanelSection`, `FiliPanelButton`), `FiliSettings` |
-| Pictures, icons, loader | `FiliIcon` (121 line icons), `FiliAvatar`, `FiliSpinner` (the logo's veils) |
+| Pictures, icons, loader | `FiliIcon` (159 line icons), `FiliAvatar`, `FiliSpinner` (the logo's veils) |
 | Image editor | `FiliToolStrip` (tools and colours), `FiliOptionsBar`, `FiliDock` with `FiliDockGroup` (tabbed panels), `FiliCurveEditor` (the Curves graph), `FiliLayerRow` (eye, thumbnail, kind) |
 | Window anatomy | `FiliHeader`, `FiliNavCapsule`, `FiliSidebar`, `FiliSidebarSection`, `FiliSidebarRow`, `FiliTabBar`, `FiliFooter`, `FiliSplitView`, `FiliSplitDividers`, `FiliPaneTools`, `FiliPaneDrop` |
 | Scrolling, focus, window actions | `KineticScroll`, `FiliScrollBar`, `FiliHScrollBar`, `FocusRing`, `WindowGlyph` |
