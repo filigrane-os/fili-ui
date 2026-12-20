@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.42.0
 
+- `FiliIconPicker` (new): every kit icon in a scrollable grid with a search field and an "Original icon" button;
+  arrows, Enter and Escape. Casier uses it for favorites and pinned tabs.
+- `FiliTabBar`: pinned tabs can be compact (icon only, name in a tooltip); a long drag along the bar is no longer taken
+  for a tear-off (the position is read before the tab moves).
 - `FiliBlockEditor`: Shift+click on another block (its text, handle or divider) selects the blocks from the one being
   edited (or the start of the block selection) up to it; `extendSelection(i)` and `anchorBlock`.
 - `FiliBlockEditor`: pressing the handle of an indented block no longer drops the block selection, so dragging the
