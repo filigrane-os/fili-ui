@@ -96,6 +96,8 @@ Rectangle {
         color: FiliTheme.surface
         border.width: FiliTheme.borderWidth
         border.color: FiliTheme.border
+        FiliOrnament { slot: "card_top"; tiled: true; z: 1; anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: card.radius / 2; rightMargin: card.radius / 2; topMargin: -5 } }
+        FiliOrnament { slot: "card_corner"; z: 2; anchors { left: parent.left; top: parent.top; leftMargin: -18; topMargin: -26 } }
         // A click on the card is not a click on the scrim
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: w => w.accepted = true }
         Column {

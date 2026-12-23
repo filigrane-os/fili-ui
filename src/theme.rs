@@ -11,8 +11,8 @@
 //! `<id>.toml` or `<id>/theme.toml`. A named theme changes the look only: its layout keys are ignored (see [`is_look`]).
 //! Plain Rust with no dependency, no Qt: `default-features = false` builds this module alone.
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::env;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The reference theme, and the defaults of every key
@@ -203,7 +203,7 @@ pub const TERMINAL_KEYS: &[(&str, Kind)] = &[
 ];
 
 /// Keys of `[niri]` (pixels): only these, the rest of the niri configuration is not a theme's business
-pub const NIRI_KEYS: &[&str] = &["gaps", "focus_ring_width", "border_width"];
+pub const NIRI_KEYS: &[&str] = &["gaps", "focus_ring_width", "border_width", "corner_radius"];
 
 /// A key a named theme may set: colours, fonts, type sizes, weight, radii, border width. The layout (row and bar
 /// heights, margins, sidebar width), the spacing scale and the icon font stay those of the reference theme.
@@ -539,15 +539,50 @@ impl Layers {
         p.is_file().then_some(p)
     }
 
+    /// `[decor]` of the theme in use for a mode (`[decor.<mode>]` over `[decor]`): the ornaments as `file://` addresses,
+    /// the numbers as they are. A name that is not valid, or whose file is missing, is left out.
+    pub fn decor(&self, mode: &str) -> BTreeMap<String, String> {
+        let mut out = BTreeMap::new();
+        let Some(dir) = self.base_path.as_deref().and_then(Path::parent) else {
+            return out;
+        };
+        if !self.base_modes().iter().any(|m| *m == mode) {
+            return out;
+        }
+        let own = format!("decor.{mode}");
+        let value =
+            |key| get_str(&self.base, &own, key).or_else(|| get_str(&self.base, "decor", key));
+        for key in DECOR_FILES {
+            if let Some(name) = value(key).filter(|n| valid_ornament(n)) {
+                let p = dir.join(name);
+                if p.is_file() {
+                    out.insert((*key).to_string(), file_url(&p));
+                }
+            }
+        }
+        for (key, max) in DECOR_NUMBERS {
+            if let Some(n) = value(key)
+                .and_then(|v| v.parse::<u32>().ok())
+                .filter(|n| n <= max)
+            {
+                out.insert((*key).to_string(), n.to_string());
+            }
+        }
+        out
+    }
+
     /// Display name of the theme in use
     pub fn base_name(&self) -> String {
-        get_str(&self.base, "meta", "name").map_or_else(|| {
+        get_str(&self.base, "meta", "name").map_or_else(
+            || {
                 if self.base_id == DEFAULT_ID {
                     "Filigrane".into()
                 } else {
                     self.base_id.clone()
                 }
-            }, str::to_string)
+            },
+            str::to_string,
+        )
     }
 
     /// Every token of `mode`, merged, plus the accent of the user (`accent`: a name of [`Layers::accents`]) resolved
@@ -629,6 +664,23 @@ impl Layers {
                 .collect::<Vec<_>>()
                 .join(","),
         );
+        out.push_str("},\"decor\":{");
+        let decors: Vec<String> = MODES
+            .iter()
+            .map(|m| {
+                let fields: Vec<String> = self
+                    .decor(m)
+                    .iter()
+                    .map(|(k, v)| {
+                        let number = DECOR_NUMBERS.iter().any(|(n, _)| n == k);
+                        let v = if number { v.clone() } else { json_str(v) };
+                        format!("{}:{v}", json_str(k))
+                    })
+                    .collect();
+                format!("{}:{{{}}}", json_str(m), fields.join(","))
+            })
+            .collect();
+        out.push_str(&decors.join(","));
         out.push_str("},\"meta\":{");
         let _ = write!(
             out,
@@ -848,7 +900,82 @@ const SECTIONS: &[&str] = &[
     "terminal.light",
     "niri",
     "wallpaper",
+    "decor",
+    "decor.dark",
+    "decor.light",
 ];
+
+/// Ornaments of `[decor]`: image files of the theme's folder, each drawn at one place of the interface
+pub const DECOR_FILES: &[&str] = &[
+    "window_top",
+    "window_figures",
+    "window_frame",
+    "window_frame_inactive",
+    "sidebar",
+    "card_top",
+    "card_corner",
+    "button",
+    "empty",
+    "bar",
+    "bar_alt",
+    "taskbar",
+    "flake",
+];
+/// Numbers of `[decor]` and their largest value (px, or a count for `flakes`)
+pub const DECOR_NUMBERS: &[(&str, u32)] = &[
+    ("window_top_inset", 64),
+    ("window_top_slice", 64),
+    ("card_top_slice", 64),
+    ("button_slice", 64),
+    ("window_frame_slice", 64),
+    ("window_frame_width", 24),
+    ("flakes", 60),
+];
+const ORNAMENT_MAX: u64 = 1 << 20;
+
+/// An SVG or PNG file inside the theme's folder
+fn valid_ornament(name: &str) -> bool {
+    !name.contains("..")
+        && !name.starts_with('/')
+        && Path::new(name)
+            .extension()
+            .is_some_and(|e| e == "svg" || e == "png")
+}
+
+fn file_url(p: &Path) -> String {
+    let mut out = String::from("file://");
+    for b in p.to_string_lossy().bytes() {
+        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
+            out.push(char::from(b));
+        } else {
+            let _ = std::fmt::Write::write_fmt(&mut out, format_args!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+/// What is wrong with an ornament file, if anything
+fn ornament_issue(path: &Path) -> Option<&'static str> {
+    let Ok(m) = std::fs::metadata(path) else {
+        return Some("not found");
+    };
+    if m.len() > ORNAMENT_MAX {
+        return Some("larger than 1 MB");
+    }
+    if path.extension().is_some_and(|e| e == "svg") {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return Some("not readable");
+        };
+        // An ornament is a drawing: nothing it loads from elsewhere
+        if ["<image", "<script", "<!ENTITY"]
+            .iter()
+            .any(|t| text.contains(t))
+        {
+            return Some("an ornament cannot load another file or run a script");
+        }
+    }
+    None
+}
 
 /// Validate a theme file: syntax, known sections and keys, value formats, contrast (WCAG AA) of each mode it draws,
 /// wallpaper. `dir` is the folder of the theme (for the wallpaper); None skips that check.
@@ -936,6 +1063,23 @@ pub fn check(text: &str, dir: Option<&Path>) -> Vec<Issue> {
                         ));
                     } else if !text_val.parse::<u32>().is_ok_and(|n| n <= 64) {
                         err(format!("{at}: an integer from 0 to 64"));
+                    }
+                }
+                "decor" | "decor.dark" | "decor.light" => {
+                    if DECOR_FILES.contains(&key.as_str()) {
+                        if !valid_ornament(text_val) {
+                            err(format!("{at}: an .svg or .png file in the theme's folder"));
+                        } else if let Some(why) =
+                            dir.and_then(|d| ornament_issue(&d.join(text_val)))
+                        {
+                            err(format!("{at}: {text_val}: {why}"));
+                        }
+                    } else if let Some((_, max)) = DECOR_NUMBERS.iter().find(|(k, _)| k == key) {
+                        if !text_val.parse::<u32>().is_ok_and(|n| n <= *max) {
+                            err(format!("{at}: an integer from 0 to {max}"));
+                        }
+                    } else {
+                        warnings.push(format!("{at}: unknown key (ignored)"));
                     }
                 }
                 "wallpaper" => {
@@ -1267,6 +1411,37 @@ mod tests {
             "[window]\nheader = true\n",
             &off
         ));
+    }
+
+    #[test]
+    fn decor_keeps_only_ornaments_of_the_theme_folder() {
+        let dir = std::env::temp_dir().join(format!("fili ui decor {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("snow.svg"), "<svg/>").unwrap();
+        std::fs::write(dir.join("night.svg"), "<svg/>").unwrap();
+        std::fs::write(
+            dir.join("spy.svg"),
+            "<svg><image href='/etc/passwd'/></svg>",
+        )
+        .unwrap();
+        let text = "[decor]\nbar = \"snow.svg\"\nsidebar = \"../x.svg\"\nempty = \"gone.svg\"\nflakes = 26\nwindow_top_inset = 900\n[decor.dark]\nbar = \"night.svg\"\n";
+        let mut layers = Layers::from_texts("", "", text);
+        layers.base_path = Some(dir.join("theme.toml"));
+        let (dark, light) = (layers.decor("dark"), layers.decor("light"));
+        assert!(dark["bar"].starts_with("file:///") && dark["bar"].ends_with("/night.svg"));
+        assert!(!dark["bar"].contains(' '), "{}", dark["bar"]);
+        assert!(light["bar"].ends_with("/snow.svg"));
+        assert_eq!(light["flakes"], "26");
+        assert_eq!(light.len(), 2, "{light:?}");
+        assert!(layers.json().contains("\"flakes\":26"));
+        let bad = check(&format!("{text}card_top = \"spy.svg\"\n"), Some(&dir));
+        for part in ["sidebar", "gone.svg", "window_top_inset", "spy.svg"] {
+            assert!(
+                bad.iter().any(|i| i.error && i.message.contains(part)),
+                "{part}"
+            );
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -27,6 +27,17 @@ Rectangle {
         width: FiliTheme.borderWidth
         color: FiliTheme.divider
     }
+    FiliWindowDecor {}
+    // The theme's landscape stands at the bottom, behind the rows, and fades when they come down to it
+    FiliOrnament {
+        slot: "sidebar"
+        objectName: "sidebar-ornament"
+        visible: present && !sb.folded
+        opacity: col.height > fl.height - height * 0.8 ? 0.35 : 1
+        width: parent.width - FiliTheme.borderWidth
+        height: natural.width > 0 ? width * natural.height / natural.width : 0
+        anchors { left: parent.left; bottom: parent.bottom }
+    }
     Flickable {
         id: fl
         anchors { left: parent.left; right: parent.right; top: parent.top; bottom: bottomRow.top; topMargin: FiliTheme.space3 }

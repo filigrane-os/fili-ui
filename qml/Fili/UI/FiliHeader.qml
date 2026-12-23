@@ -18,6 +18,7 @@ Rectangle {
     implicitHeight: FiliTheme.toolbarHeight
     color: FiliTheme.background
 
+    FiliWindowDecor {}
     RowLayout {
         id: leadingRow
         anchors { left: parent.left; leftMargin: FiliTheme.margin; verticalCenter: parent.verticalCenter }
