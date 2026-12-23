@@ -12,6 +12,8 @@ QtObject {
     // [theme.dark], [theme.light], [theme.accents]); the keys are in English, the token names are the shell's
     // Re-read when the settings files change (host.settingsRev): a font or colour edited by hand, or chosen in Settings, shows at once
     readonly property var theme: { if (!host) return ({ dark: ({}), light: ({}), accents: ({ default: ["#fff", "#fff", "#000", "#000"] }) }); const rev = host.settingsRev; return JSON.parse(host.themeJson()); }
+    // Ornaments of the theme in use for the mode ([decor]: slot -> file address, or a number); empty for most themes
+    readonly property var decor: (theme.decor && theme.decor[light ? "light" : "dark"]) || ({})
     readonly property var m: light ? theme.light : theme.dark
     readonly property color background: m.background
     readonly property color backgroundDeep: m.background_deep

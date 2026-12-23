@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.43.0
+
+- Themes may bring ornaments (`[decor]`, `[decor.dark]`, `[decor.light]`): images of the theme's folder for named places of
+  the interface. `FiliHeader` and `FiliSidebar` draw them around the window (`FiliWindowDecor`: a frame in nine slices and a
+  strip on top, on a transparent window, so that its outline is no longer a rectangle), at the bottom of the sidebar, on
+  filled buttons, dialogs and empty states (`FiliOrnament`). A strip can taper off at its two ends (`window_top_slice`,
+  `card_top_slice`, `button_slice`). Nothing changes under a theme without them.
+- `[niri] corner_radius`.
+
 ## 0.42.1
 
 - `FiliBlockEditor`: selecting text with the mouse near the edge of the editor no longer makes the list scroll by itself

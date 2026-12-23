@@ -77,3 +77,6 @@ FiliPropertyTypes 1.0 FiliPropertyTypes.qml
 FiliOptionPicker 1.0 FiliOptionPicker.qml
 FiliIconPicker 1.0 FiliIconPicker.qml
 FiliDatePicker 1.0 FiliDatePicker.qml
+FiliOrnament 1.0 FiliOrnament.qml
+FiliImageSize 1.0 FiliImageSize.qml
+FiliWindowDecor 1.0 FiliWindowDecor.qml

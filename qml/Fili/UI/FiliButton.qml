@@ -36,6 +36,7 @@ Rectangle {
     Keys.onSpacePressed: if (enabledState) b.clicked()
     FocusRing {}
 
+    FiliOrnament { slot: "button"; tiled: true; visible: present && b.filled; anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1; topMargin: -3 } }
     Row {
         id: content
         anchors.centerIn: parent

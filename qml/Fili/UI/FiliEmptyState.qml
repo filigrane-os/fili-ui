@@ -23,9 +23,10 @@ Item {
         id: col
         anchors.centerIn: parent
         spacing: FiliTheme.space4
+        FiliOrnament { slot: "empty"; visible: present && e.markWidth > 0; anchors.horizontalCenter: parent.horizontalCenter }
         Image {
             id: mark
-            visible: e.markWidth > 0
+            visible: e.markWidth > 0 && !FiliTheme.decor.empty
             anchors.horizontalCenter: parent.horizontalCenter
             width: e.markWidth
             height: e.markWidth * 268 / 1115
