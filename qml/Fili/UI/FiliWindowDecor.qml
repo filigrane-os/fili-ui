@@ -10,16 +10,7 @@ Item {
     readonly property var win: Window.window && Window.window.topPadding !== undefined ? Window.window : null
     // One per window: the first of the header and the sidebar to arrive
     property bool owner: false
-    // A window gets its transparency when it is created: one opened under a theme without a frame keeps a plain margin (the
-    // colour below) until it is opened again
-    property bool clear: false
     onWinChanged: claim()
-    // The theme arrives after the first bindings, still before the window is shown
-    onDecorChanged: askClear()
-    function askClear() {
-        if (owner && !win.visible && (decor.window_top || decor.window_frame))
-            clear = true;
-    }
     function claim() {
         if (owner || !win)
             return;
@@ -30,14 +21,15 @@ Item {
         layer.parent = root;
         layer.objectName = "fili-window-decor";
         owner = true;
-        askClear();
     }
     readonly property var decor: FiliTheme.decor
     readonly property bool framed: owner && !!win && win.visibility !== Window.FullScreen && (!!decor.window_top || !!decor.window_frame)
     readonly property int side: framed && decor.window_frame ? decor.window_frame_width || 0 : 0
     readonly property int head: framed ? Math.max(decor.window_top ? decor.window_top_inset || 0 : 0, side) : 0
 
-    Binding { target: d.win; property: "color"; value: d.clear ? "transparent" : FiliTheme.backgroundDeep; when: d.framed }
+    // Qt picks the pixel format of a window when it is created, and a solid colour takes its transparency away for good. So the
+    // colour is never quite solid (254/255, not visible): a theme with a frame can then be chosen while the window is open
+    Binding { target: d.win; property: "color"; value: d.framed ? "transparent" : Qt.alpha(FiliTheme.background, 254 / 255); when: d.owner }
     Binding { target: d.win; property: "topPadding"; value: d.head; when: d.framed }
     Binding { target: d.win; property: "leftPadding"; value: d.side; when: d.framed }
     Binding { target: d.win; property: "rightPadding"; value: d.side; when: d.framed }
@@ -69,10 +61,16 @@ Item {
             readonly property real ratio: cut.implicitWidth > 0 ? cut.sourceClipRect.width / cut.implicitWidth : 1
             function px(v) { return Math.round(v * ratio); }
             visible: d.side > 0
-            anchors { fill: parent; topMargin: d.head - d.side }
+            // On whole pixels of the screen: at a fractional scale, a side that starts on half a pixel covers one more row than
+            // its image has, and Image.Tile fills it with the first row again (a dashed line across the header)
+            function snap(v) { return Math.round(v * ratio) / ratio; }
+            readonly property real edge: snap(slice)
+            y: snap(d.head - d.side)
+            width: Math.floor(layer.width * ratio) / ratio
+            height: Math.floor((layer.height - y) * ratio) / ratio
             // A side repeats the middle a whole number of times, centred, so no motif is cut; the rest continues the edge of the corner
             function copies(length) { return Math.max(0, Math.floor((length - 2 * slice) / mid)) * mid; }
-            function start(length) { return Math.round((length - copies(length)) / 2 * ratio) / ratio; }
+            function start(length) { return snap((length - copies(length)) / 2); }
             FiliImageSize { id: probe; source: frame.file }
             Image { id: cut; visible: false; source: probe.natural.width > 0 ? frame.file : ""; sourceSize: probe.asked; sourceClipRect: Qt.rect(0, 0, frame.slice, frame.slice) }
             Repeater {
@@ -83,10 +81,10 @@ Item {
                     readonly property int row: modelData[1]
                     // The plain edge under the repeated middle: the last pixels of the corner, stretched
                     readonly property bool plain: modelData.length > 2
-                    x: [0, plain ? frame.slice : frame.start(frame.width), frame.width - frame.slice][col]
-                    y: [0, plain ? frame.slice : frame.start(frame.height), frame.height - frame.slice][row]
-                    width: col === 1 ? (plain ? Math.max(0, frame.width - 2 * frame.slice) : frame.copies(frame.width)) : frame.slice
-                    height: row === 1 ? (plain ? Math.max(0, frame.height - 2 * frame.slice) : frame.copies(frame.height)) : frame.slice
+                    x: [0, plain ? frame.edge : frame.start(frame.width), frame.width - frame.edge][col]
+                    y: [0, plain ? frame.edge : frame.start(frame.height), frame.height - frame.edge][row]
+                    width: col === 1 ? (plain ? Math.max(0, frame.width - 2 * frame.edge) : frame.copies(frame.width)) : frame.edge
+                    height: row === 1 ? (plain ? Math.max(0, frame.height - 2 * frame.edge) : frame.copies(frame.height)) : frame.edge
                     source: frame.file
                     sourceSize: probe.asked
                     // In pixels of the image as it is drawn for this screen

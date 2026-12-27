@@ -19,6 +19,10 @@ for f in "$ROOT"/qml/Fili/UI/FiliBlock{Editor,Row,Menu,Properties,Table}.qml; do
   fi
 done
 OUT="$(mktemp)"; trap 'rm -f "$OUT"' EXIT
-cd "$ROOT/tests" && QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen "$RUNNER" -import "$ROOT/qml" -input "$ROOT/tests" 2>&1 | grep -vE "Unable to assign" | tee "$OUT"
+export QML_XHR_ALLOW_FILE_READ=1 QT_QPA_PLATFORM=offscreen
+cd "$ROOT/tests" && "$RUNNER" -import "$ROOT/qml" -input "$ROOT/tests" 2>&1 | grep -vE "Unable to assign" | tee "$OUT"
+# What depends on the scale of the screen, at a fractional one
+QT_SCALE_FACTOR=1.75 QT_SCALE_FACTOR_ROUNDING_POLICY=PassThrough "$RUNNER" -import "$ROOT/qml" -input "$ROOT/tests/tst_decor.qml" \
+  decor::test_frame_lies_on_whole_pixels 2>&1 | grep -vE "Unable to assign" | tee -a "$OUT"
 # Every file of tests/ (tst_*.qml) runs; one failure anywhere fails
 grep -q "^Totals: " "$OUT" && ! grep -qE "^Totals: .* [1-9][0-9]* failed" "$OUT"

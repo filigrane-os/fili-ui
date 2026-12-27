@@ -90,11 +90,39 @@ Item {
             set({});
             tryCompare(w, "topPadding", 0);
             compare(w.leftPadding, 0);
-            compare(w.color.toString(), "#123456");
+            // Never quite solid, or Qt takes the transparency of the window away and the next frame has an opaque margin
+            verify(w.color.a > 0.99 && w.color.a < 1);
             verify(!layers(w)[0].visible);
-            // Switched while open: the window has no transparency of its own to rely on, or keeps the one it was created with
+            // Switched while open: transparent again
             set({ window_frame: file, window_frame_width: 6 });
             tryCompare(w, "topPadding", 6);
+            tryVerify(() => w.color.a === 0);
+            w.destroy();
+            set({});
+        }
+        // Opened under a theme without ornaments: the pixel format is picked then, it must already allow transparency
+        function test_window_can_turn_transparent_later() {
+            const w = app.createObject(null);
+            verify(w.color.a > 0.99 && w.color.a < 1);
+            w.destroy();
+        }
+        // Run at 1.75 too (run-tests.sh): a side on half a pixel repeats its first row, a dashed line across the header
+        function test_frame_lies_on_whole_pixels() {
+            set({ window_top: Qt.resolvedUrl("strip@2x.png").toString(), window_top_inset: 46,
+                  window_frame: Qt.resolvedUrl("frame.svg").toString(), window_frame_slice: 28, window_frame_width: 8 });
+            const w = app.createObject(null);
+            const frame = () => Array.from(layers(w)[0].children).find(c => c.ratio !== undefined && c.copies !== undefined);
+            tryVerify(() => frame() && drawn(frame()).length === 12);
+            const f = frame(), whole = v => Math.abs(v * f.ratio - Math.round(v * f.ratio)) < 0.01;
+            verify(whole(f.y), "top " + f.y * f.ratio);
+            for (const i of drawn(f))
+                verify(whole(i.x) && whole(i.y), i.x * f.ratio + " " + i.y * f.ratio);
+            const image = grabImage(layers(w)[0]);
+            // Nothing drawn inside the frame: every row like an empty one (at 1.75 the image holds the top left part only)
+            const empty = image.pixel(100, 120).toString();
+            for (let y = Math.round(60 * f.ratio); y < Math.min(image.height, 160 * f.ratio); y++)
+                for (let x = Math.round(40 * f.ratio); x < Math.min(image.width, 260 * f.ratio); x += 5)
+                    compare(image.pixel(x, y).toString(), empty, "row " + y);
             w.destroy();
             set({});
         }
