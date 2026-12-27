@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.43.1
+
+- `FiliWindowDecor`: a window that was open before a theme with a frame was chosen, or that went through a theme without
+  one, takes the outline of the frame too. It kept an opaque strip above the snow until it was opened again.
+- At a fractional scale (1.5, 1.75), no more dashed line across the header or above the footer: the frame lies on whole pixels.
+
 ## 0.43.0
 
 - Themes may bring ornaments (`[decor]`, `[decor.dark]`, `[decor.light]`): images of the theme's folder for named places of
