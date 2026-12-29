@@ -87,15 +87,15 @@ pub fn without_break(text: &str) -> Option<String> {
     let mut heading = true;
     let lines: Vec<String> = text
         .split('\n')
-        .map(|l| {
-            heading = heading && annotation(l);
+        .filter_map(|l| {
+            heading = heading && (l.trim().is_empty() || annotation(l));
             match body(l).filter(|_| heading) {
                 Some(b) if b.split_whitespace().any(|k| k == BREAK) => {
                     found = true;
                     let keys: Vec<_> = b.split_whitespace().filter(|k| *k != BREAK).collect();
-                    format!("<!-- fili: {} -->", keys.join(" "))
+                    (!keys.is_empty()).then(|| format!("<!-- fili: {} -->", keys.join(" ")))
                 }
-                _ => l.to_string(),
+                _ => Some(l.to_string()),
             }
         })
         .collect();
@@ -126,11 +126,16 @@ impl Placer {
     }
 
     pub fn put(&mut self, b: &mut Block) {
-        if self.place.is_some() && self.reader.open.last() == Some(&true)
-            && let Some(text) = without_break(&b.text).filter(|_| b.kind == "para" || b.kind == "table")
-        {
-            b.text = text;
-            self.mark(Mark::Break);
+        if self.place.is_some() && self.reader.open.last() == Some(&true) {
+            // Those of a table are in its text; a paragraph is one when they are above nothing
+            let notes = match b.kind.as_str() {
+                "para" | "table" if b.above.is_empty() => &mut b.text,
+                _ => &mut b.above,
+            };
+            if let Some(text) = without_break(notes) {
+                *notes = text;
+                self.mark(Mark::Break);
+            }
         }
         if let Some((keys, col)) = &self.place {
             b.region = self.region;
