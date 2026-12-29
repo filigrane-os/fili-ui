@@ -106,6 +106,9 @@ pub mod qobject {
         // After some typing: JSON {text, pos} when it broke the comments of coloured text, "" else
         #[qinvokable]
         fn mended(self: &FiliMarkdown, old: &QString, new_text: &QString) -> QString;
+        // The stretches of a text its editor hides (JSON [[start, end]…])
+        #[qinvokable]
+        fn hidden(self: &FiliMarkdown, text: &QString) -> QString;
         // The styles of a document, from its front matter and its style sheets (JSON [[link, text]…]): JSON [spans::Known];
         // the names of those sheets; the front matter with one more style (`keys`: JSON), "" when it cannot be written
         #[qinvokable]
@@ -370,6 +373,10 @@ impl qobject::FiliMarkdown {
             serde_json::json!({ "pos": spans::units_at(&text, at), "text": text }).to_string()
         });
         QString::from(&made.unwrap_or_default())
+    }
+
+    pub fn hidden(&self, text: &QString) -> QString {
+        QString::from(&serde_json::to_string(&spans::hidden(&text.to_string())).unwrap_or_default())
     }
 
     pub fn styles(&self, front: &QString, sheets: &QString) -> QString {

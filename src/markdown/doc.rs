@@ -233,23 +233,24 @@ pub fn parse(src: &str) -> Doc {
         i += 1;
     }
     // Front matter: only on the first line
-    if i == 0 && lines.first() == Some(&"---")
+    if i == 0
+        && lines.first() == Some(&"---")
         && let Some(end) = lines
             .iter()
             .skip(1)
             .position(|l| *l == "---" || *l == "...")
-        {
-            let body = &lines[1..=end];
-            let mut b = Block {
-                kind: "front".into(),
-                text: body.join("\n"),
-                raw: lines[..end + 2].join("\n"),
-                ..Block::default()
-            };
-            i = end + 2;
-            take_gap(&lines, &mut i, &mut b);
-            doc.blocks.push(b);
-        }
+    {
+        let body = &lines[1..=end];
+        let mut b = Block {
+            kind: "front".into(),
+            text: body.join("\n"),
+            raw: lines[..end + 2].join("\n"),
+            ..Block::default()
+        };
+        i = end + 2;
+        take_gap(&lines, &mut i, &mut b);
+        doc.blocks.push(b);
+    }
     // Indentation of the open list items, to give each nested item its depth
     let mut stack: Vec<usize> = Vec::new();
     while i < lines.len() {
@@ -866,7 +867,7 @@ pub fn highlight(text: &str, accent: &str, muted: &str, look: &Look, size: u32) 
     }
     let css = |s: &Style| -> String {
         if s.comment {
-            return format!("color:{muted};font-size:9px;");
+            return "font-family:'Fili Hidden';font-size:1px;".to_string();
         }
         let mut c = looks[s.look].clone();
         let coloured = c.starts_with("color:") || c.contains(";color:");
@@ -993,7 +994,9 @@ mod tests {
     use super::*;
 
     fn look() -> Look {
-        Look::from_json(r##"{"hues":{"red":"#ff0000"},"styles":[["big",[["size",["xl"]],["weight",["bold"]]]]]}"##)
+        Look::from_json(
+            r##"{"hues":{"red":"#ff0000"},"styles":[["big",[["size",["xl"]],["weight",["bold"]]]]]}"##,
+        )
     }
 
     #[test]
@@ -1004,7 +1007,10 @@ mod tests {
             "<span style=\"color:#ff0000;\">a </span><strong><span style=\"color:#ff0000;\">b</span></strong> c"
         );
         let h = html("x\n<!--fili: .big fill=#11223344-->y<!--/fili-->");
-        assert!(h.contains("background-color:#44112233;font-size:21px;font-weight:700;\">y</span>"), "{h}");
+        assert!(
+            h.contains("background-color:#44112233;font-size:21px;font-weight:700;\">y</span>"),
+            "{h}"
+        );
         let h = html("<!--fili: color=red-->[@Ann](mailto:a@b.c) #tag");
         assert!(h.contains("href=\"person:mailto:a@b.c\""), "{h}");
         assert!(!h.contains(spans::GUARD) && !h.contains("raw HTML"), "{h}");
@@ -1016,10 +1022,27 @@ mod tests {
         ] {
             assert_eq!(plain(&highlight(t, "#a", "#m", &look(), 14)), t, "{t:?}");
         }
-        let h = highlight("a\n<!--fili: color=red-->**b** [c](u)<!--/fili-->", "#a", "#m", &look(), 14);
-        assert!(h.contains("color:#m;font-size:9px;\">&lt;!--fili: color=red--&gt;</span>"), "{h}");
-        assert!(h.contains("color:#ff0000;font-weight:600;color:#m;\">**</span>"), "{h}");
-        assert!(h.contains("color:#ff0000;font-weight:600;\">b</span>"), "{h}");
+        let h = highlight(
+            "a\n<!--fili: color=red-->**b** [c](u)<!--/fili-->",
+            "#a",
+            "#m",
+            &look(),
+            14,
+        );
+        assert!(
+            h.contains(
+                "font-family:'Fili Hidden';font-size:1px;\">&lt;!--fili: color=red--&gt;</span>"
+            ),
+            "{h}"
+        );
+        assert!(
+            h.contains("color:#ff0000;font-weight:600;color:#m;\">**</span>"),
+            "{h}"
+        );
+        assert!(
+            h.contains("color:#ff0000;font-weight:600;\">b</span>"),
+            "{h}"
+        );
         assert!(h.contains("color:#ff0000;\">c</span>"), "{h}");
     }
 
@@ -1027,7 +1050,10 @@ mod tests {
     fn colours_are_cleared_and_kept_by_a_change_of_case() {
         let t = "<!--fili: color=red-->**late**<!--/fili--> b";
         let at = t.find("late").unwrap();
-        assert_eq!(rewrite(t, at, at + 4, "clear", &look()), ("late b".into(), 0, 4));
+        assert_eq!(
+            rewrite(t, at, at + 4, "clear", &look()),
+            ("late b".into(), 0, 4)
+        );
         let (upper, ..) = rewrite(t, 5, t.len(), "case:upper", &look());
         assert_eq!(upper, "<!--fili: color=red-->**LATE**<!--/fili--> B");
     }
@@ -1190,7 +1216,10 @@ mod tests {
         let h = inline_html(
             "Some *it* **bold** ~~gone~~ `#code` [[Note|alias]] #tag ==hi==",
             "#f00",
-            true, &look(), 14);
+            true,
+            &look(),
+            14,
+        );
         assert!(
             h.contains("<em>it</em>")
                 && h.contains("<strong>bold</strong>")
@@ -1201,8 +1230,14 @@ mod tests {
         assert!(h.contains("alias</a>"), "{h}");
         assert!(h.contains("<span style=\"color:#f00\">#tag</span>"), "{h}");
         assert!(!h.starts_with("<p>"), "{h}");
-        assert_eq!(inline_html("- not a list", "#f00", true, &look(), 14), "- not a list");
-        assert_eq!(inline_html("1. not a list", "#f00", true, &look(), 14), "1. not a list");
+        assert_eq!(
+            inline_html("- not a list", "#f00", true, &look(), 14),
+            "- not a list"
+        );
+        assert_eq!(
+            inline_html("1. not a list", "#f00", true, &look(), 14),
+            "1. not a list"
+        );
         assert_eq!(inline_html("a\nb", "#f00", true, &look(), 14), "a<br />\nb");
     }
 
@@ -1255,12 +1290,18 @@ mod tests {
         let h = inline_html(
             "on 2026-12-10 (2026-01-02) `2026-12-10` [2026-12-10](http://x) 2026-13-01 x2026-12-10",
             "#a",
-            true, &look(), 14);
+            true,
+            &look(),
+            14,
+        );
         assert_eq!(h.matches("href=\"date:").count(), 2, "{h}");
         let h = inline_html(
             "[@Ann](mailto:a@b.c) [write](mailto:a@b.c) [f](file:///tmp/a%20b.pdf)",
             "#a",
-            true, &look(), 14);
+            true,
+            &look(),
+            14,
+        );
         assert!(h.contains("href=\"person:mailto:a@b.c\">@Ann"), "{h}");
         assert!(h.contains("href=\"mailto:a@b.c\">write"), "{h}");
         assert!(h.contains("href=\"localfile:///tmp/a%20b.pdf\""), "{h}");

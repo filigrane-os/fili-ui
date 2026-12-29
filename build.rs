@@ -106,6 +106,7 @@ fn main() {
         "FiliSelectionBar",
         "FiliLinkField",
         "FiliValueField",
+        "FiliHiddenFont",
         "FiliInsertPicker",
         "FiliEmbed",
         "FiliLinkCard",

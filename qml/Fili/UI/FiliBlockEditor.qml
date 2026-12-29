@@ -1271,6 +1271,9 @@ FocusScope {
         onWidthChanged: Qt.callLater(ed.placeBar)
     }
     FiliTooltip { id: barTip }
+    // Draws the comments of the colours and the styles: glyphs without a width (scripts/make-hidden-font.py)
+    FiliHiddenFont { id: hiddenFont }
+    readonly property bool hiddenReady: hiddenFont.status === FontLoader.Ready
 
     FiliMenu {
         id: contextMenu
@@ -1500,6 +1503,8 @@ FocusScope {
         const b = blocks.get(i);
         if ((k === Qt.Key_Return || k === Qt.Key_Enter) && !shift)
             return split(i, edit);
+        if (passHidden(i, k, edit, noSel, shift, ctrl))
+            return true;
         if (k === Qt.Key_Backspace && noSel && edit.cursorPosition === 0)
             return mergeUp(i);
         if (k === Qt.Key_Delete && noSel && edit.cursorPosition === edit.length)
@@ -1541,6 +1546,32 @@ FocusScope {
             return true;
         }
         return false;
+    }
+
+    // An arrow, Backspace or Delete beside a hidden comment: the cursor passes it first, for the key to reach the text that is
+    // seen. True when there is none on that side
+    function passHidden(i, k, edit, noSel, shift, ctrl) {
+        const arrow = k === Qt.Key_Left || k === Qt.Key_Right;
+        const row = list.itemAtIndex(i);
+        if (!row || !arrow && k !== Qt.Key_Backspace && k !== Qt.Key_Delete || !noSel && !(arrow && shift))
+            return false;
+        const back = k === Qt.Key_Left || k === Qt.Key_Backspace;
+        if (arrow && ctrl) {
+            row.heading = back ? -1 : 1;
+            Qt.callLater(() => { if (row) row.heading = 0; });
+        }
+        const to = row.across(back);
+        if (to < 0)
+            return false;
+        const edge = to === 0 || to === edit.length;
+        if (arrow && shift) {
+            if (!edge)
+                edit.moveCursorSelection(to, TextEdit.SelectCharacters);
+            return edge;
+        }
+        edit.cursorPosition = to;
+        // The end of a coloured text that ends the block: one press goes out of the colour, the next to the block after
+        return edge && k === Qt.Key_Right;
     }
 
     // Ctrl+B, Ctrl+I, Ctrl+E: the selection between marks (bold, italic, code), or a pair of marks around the cursor.

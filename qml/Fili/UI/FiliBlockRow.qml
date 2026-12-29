@@ -99,11 +99,30 @@ Item {
     // Another theme, or a style that changed
     readonly property string look: editor.look
     onLookChanged: if (edit.ready && !mono && source.includes("<!--fili:")) render()
+    readonly property bool hiddenReady: editor.hiddenReady
+    onHiddenReadyChanged: if (edit.ready && !mono && source.includes("<!--")) render()
     // The text of the TextEdit as Markdown source (the rich text holds the same characters)
     function plain() {
         if (mono)
             return edit.text;
         return edit.getText(0, edit.length).replace(/\u2028/g, "\n").replace(/\u00a0/g, " ").replace(/\ufffc/g, "");
+    }
+    // The comments of the colours and the styles are in the text without being seen: the cursor never stops inside one
+    // (`heading`: -1 or 1 while a key moves it by words, 0 otherwise: it stays before the comment)
+    property int heading: 0
+    function hidden() {
+        const t = mono ? "" : plain();
+        return t.includes("<!--") ? JSON.parse(FiliMarkdown.hidden(t)) : [];
+    }
+    function outside(pos) {
+        const r = hidden().find(r => r[0] < pos && pos < r[1]);
+        return !r ? pos : heading > 0 ? r[1] : r[0];
+    }
+    // The other side of the comment that ends (`back`) or starts at the cursor, or -1
+    function across(back) {
+        const p = edit.cursorPosition;
+        const r = hidden().find(r => r[back ? 1 : 0] === p);
+        return !r ? -1 : r[back ? 0 : 1];
     }
     // Puts the source back in the TextEdit, formatted, keeping the cursor and the selection
     function render() {
@@ -446,6 +465,17 @@ Item {
                             // Not while drawing, which drops the selection and puts it back
                             onSelectionStartChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
                             onSelectionEndChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
+                            onCursorPositionChanged: {
+                                if (updating || row.mono)
+                                    return;
+                                const to = row.outside(cursorPosition);
+                                if (to === cursorPosition)
+                                    return;
+                                if (selectionStart === selectionEnd)
+                                    cursorPosition = to;
+                                else
+                                    moveCursorSelection(to, TextEdit.SelectCharacters);
+                            }
                             onCursorRectangleChanged: if (activeFocus) row.editor.ensureVisible(row, cursorRectangle)
                             Keys.onPressed: e => { if (row.editor.key(row.index, e, edit)) e.accepted = true; }
                             Component.onCompleted: { row.render(); ready = true; }
@@ -546,7 +576,7 @@ Item {
                                     return;
                                 row.editor.clearSelection();
                                 edit.forceActiveFocus();
-                                from = row.drawn ? edit.length : edit.positionAt(mouse.x, mouse.y);
+                                from = row.drawn ? edit.length : row.outside(edit.positionAt(mouse.x, mouse.y));
                                 edit.cursorPosition = from;
                             }
                             onPositionChanged: mouse => { if (pressed) edit.select(from, edit.positionAt(mouse.x, mouse.y)); }

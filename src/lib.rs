@@ -16,8 +16,8 @@ mod editor;
 pub mod markdown;
 pub mod print;
 pub mod share;
-pub mod watch;
 pub mod theme;
+pub mod watch;
 
 /// Registers the Rust side of the editor (`FiliMarkdown`): an application calls it once, before loading its QML.
 #[cfg(feature = "editor")]

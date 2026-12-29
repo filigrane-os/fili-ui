@@ -70,6 +70,7 @@ FiliBlockTable 1.0 FiliBlockTable.qml
 FiliSelectionBar 1.0 FiliSelectionBar.qml
 FiliLinkField 1.0 FiliLinkField.qml
 FiliValueField 1.0 FiliValueField.qml
+FiliHiddenFont 1.0 FiliHiddenFont.qml
 FiliInsertPicker 1.0 FiliInsertPicker.qml
 FiliEmbed 1.0 FiliEmbed.qml
 FiliLinkCard 1.0 FiliLinkCard.qml

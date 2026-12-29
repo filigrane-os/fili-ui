@@ -129,11 +129,13 @@ fn unescape(markdown: &str) -> String {
             if c == '`' {
                 code = !code;
             }
-            if c == '\\' && !code
-                && let Some(next) = chars.next_if(char::is_ascii_punctuation) {
-                    out.push(next);
-                    continue;
-                }
+            if c == '\\'
+                && !code
+                && let Some(next) = chars.next_if(char::is_ascii_punctuation)
+            {
+                out.push(next);
+                continue;
+            }
             out.push(c);
         }
     }
@@ -376,7 +378,9 @@ fn clean<'a>(root: &'a AstNode<'a>, base: Option<&Path>, attachments: &mut Vec<A
                 Some("http" | "https") => Change::Keep,
                 _ => match local_image(&l.url, base) {
                     Some(path) => {
-                        let cid = if let Some(a) = attachments.iter().find(|a| a.path == path) { a.cid.clone() } else {
+                        let cid = if let Some(a) = attachments.iter().find(|a| a.path == path) {
+                            a.cid.clone()
+                        } else {
                             let cid = format!("image{}@filigrane", attachments.len() + 1);
                             attachments.push(Attachment {
                                 cid: cid.clone(),
@@ -474,10 +478,19 @@ mod tests {
         let (html, text) = both(
             "---\nfili:\n  define:\n    late: { color: red, weight: bold }\n---\n\n<!--fili: .late-->a<!--/fili--> b\n\n- <!--fili: fill=yellow-->[[x|c]]<!--/fili-->\n",
         );
-        assert!(html.contains("<p><span style=\"color:#c62828;font-weight:700;\">a</span> b</p>"), "{html}");
-        assert!(html.contains("<span style=\"background-color:#fff4c2;\">c</span>"), "{html}");
+        assert!(
+            html.contains("<p><span style=\"color:#c62828;font-weight:700;\">a</span> b</p>"),
+            "{html}"
+        );
+        assert!(
+            html.contains("<span style=\"background-color:#fff4c2;\">c</span>"),
+            "{html}"
+        );
         assert_eq!(text, "a b\n\n- c\n");
-        absent("<!--fili: hidden words-->a<!--/fili-->\n", &["hidden", "fili"]);
+        absent(
+            "<!--fili: hidden words-->a<!--/fili-->\n",
+            &["hidden", "fili"],
+        );
         let (_, text) = both("```\n<!--fili: color=red-->\n```\n");
         assert_eq!(text, "```\n<!--fili: color=red-->\n```\n");
     }
