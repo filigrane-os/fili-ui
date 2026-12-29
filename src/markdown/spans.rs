@@ -227,10 +227,14 @@ impl Look {
     }
 
     pub fn resolve(&self, items: &[Item]) -> Pairs {
-        self.styles().resolve(Context::Span, items)
+        self.resolve_in(Context::Span, items)
     }
 
-    fn colour(&self, value: &str, fill: bool, target: Target) -> Option<String> {
+    pub fn resolve_in(&self, context: Context, items: &[Item]) -> Pairs {
+        self.styles().resolve(context, items)
+    }
+
+    pub(super) fn colour(&self, value: &str, fill: bool, target: Target) -> Option<String> {
         if value == "none" || !is_colour(value) {
             return None;
         }

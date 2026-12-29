@@ -1,6 +1,6 @@
 // The Rust side of FiliBlockEditor: the QML singleton `FiliMarkdown` (module Fili.UI).
 use crate::markdown::spans::{self, Change, Look};
-use crate::markdown::{doc, export, insert, props, write_atomic};
+use crate::markdown::{doc, export, frames, insert, props, write_atomic};
 use cxx_qt_lib::QString;
 use std::{
     io::Write,
@@ -143,11 +143,15 @@ pub mod qobject {
         fn resized(self: &FiliMarkdown, line: &QString, width: i32, height: i32) -> QString;
         #[qinvokable]
         fn card(self: &FiliMarkdown, line: &QString) -> QString;
-        // A block under a Fili Layout annotation as JSON {side, width, body}, and the block floated on a side
+        // The annotations of a block (`above`, a line each) as JSON: how it is drawn, and what is written
+        // (markdown::frames::Frame); the annotations with one key set (its values with commas, empty: taken away), or the
+        // block floated on a side
         #[qinvokable]
-        fn placed(self: &FiliMarkdown, text: &QString) -> QString;
+        fn frame(self: &FiliMarkdown, above: &QString, table: bool, look: &QString) -> QString;
         #[qinvokable]
-        fn floated(self: &FiliMarkdown, text: &QString, side: &QString, width: i32) -> QString;
+        fn framed(self: &FiliMarkdown, above: &QString, key: &QString, value: &QString) -> QString;
+        #[qinvokable]
+        fn floated(self: &FiliMarkdown, above: &QString, side: &QString, width: i32) -> QString;
         // The front matter as a list of properties, and one change made to it
         #[qinvokable]
         fn properties(self: &FiliMarkdown, text: &QString) -> QString;
@@ -426,14 +430,23 @@ impl qobject::FiliMarkdown {
         QString::from(&json.unwrap_or_default())
     }
 
-    pub fn placed(&self, text: &QString) -> QString {
-        let placed = insert::placed(&text.to_string());
-        QString::from(&serde_json::to_string(&placed).unwrap_or_default())
+    pub fn frame(&self, above: &QString, table: bool, look: &QString) -> QString {
+        let look = Look::from_json(&look.to_string());
+        let frame = frames::frame(&above.to_string(), table, &look);
+        QString::from(&serde_json::to_string(&frame).unwrap_or_default())
     }
 
-    pub fn floated(&self, text: &QString, side: &QString, width: i32) -> QString {
-        let (text, side) = (text.to_string(), side.to_string());
-        QString::from(&insert::floated(&text, &side, width.max(0).unsigned_abs()))
+    pub fn framed(&self, above: &QString, key: &QString, value: &QString) -> QString {
+        QString::from(&frames::with(
+            &above.to_string(),
+            &key.to_string(),
+            &value.to_string(),
+        ))
+    }
+
+    pub fn floated(&self, above: &QString, side: &QString, width: i32) -> QString {
+        let (above, side) = (above.to_string(), side.to_string());
+        QString::from(&frames::floated(&above, &side, width.max(0).unsigned_abs()))
     }
 
     pub fn web_address(&self, text: &QString) -> QString {

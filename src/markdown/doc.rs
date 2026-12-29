@@ -43,6 +43,8 @@ pub struct Block {
     pub col: u32,
     /// The comments of regions before the block, as written ([`regions`])
     pub pre: String,
+    /// The annotations of the block ([`super::frames`]), a line each. Those of a table are in its text
+    pub above: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -181,15 +183,15 @@ fn table_start(lines: &[&str], i: usize) -> bool {
         && lines.get(i + 1).is_some_and(|n| table_delimiter(n))
 }
 
-/// The line of the header of a table whose annotations start at `i`
-fn annotated_table(lines: &[&str], i: usize) -> Option<usize> {
+/// The first line of the block the annotations starting at `i` are for: none at the end of the note or of a region
+fn annotated(lines: &[&str], i: usize) -> Option<usize> {
     if !annotation(lines[i]) {
         return None;
     }
     let at = i + lines[i..]
         .iter()
         .position(|l| !is_blank(l) && !annotation(l))?;
-    table_start(lines, at).then_some(at)
+    (!regions::bound(lines[at])).then_some(at)
 }
 
 /// A line that ends a paragraph and starts another block
@@ -271,8 +273,20 @@ pub fn parse(src: &str) -> Doc {
             continue;
         }
         let start = i;
-        let l = lines[i];
         let mut b = Block::default();
+        if let Some(at) = annotated(&lines, i) {
+            i = at;
+            // The annotations of a table (merged cells, backgrounds of the grid) are part of its text
+            if !table_start(&lines, at) || starts_block(lines[at]) {
+                let notes = lines[start..at].iter().map(|l| l.trim());
+                b.above = notes
+                    .filter(|l| !l.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n");
+            }
+        }
+        let at = i;
+        let l = lines[at];
         if list_item(l).is_none() {
             stack.clear();
         }
@@ -304,7 +318,7 @@ pub fn parse(src: &str) -> Doc {
             while i < lines.len() && lines[i].trim_start().starts_with('>') {
                 i += 1;
             }
-            let body: Vec<&str> = lines[start..i]
+            let body: Vec<&str> = lines[at..i]
                 .iter()
                 .map(|x| {
                     let x = x.trim_start().strip_prefix('>').unwrap_or(x);
@@ -351,7 +365,10 @@ pub fn parse(src: &str) -> Doc {
             while i < lines.len() && !is_blank(lines[i]) {
                 let n = lines[i];
                 let ws = width(leading_ws(n));
-                if list_item(n).is_some() || (ws < item.content && starts_block(n)) {
+                if list_item(n).is_some()
+                    || annotated(&lines, i).is_some_and(|k| list_item(lines[k]).is_some())
+                    || (ws < item.content && starts_block(n))
+                {
                     break;
                 }
                 let strip = leading_ws(n)
@@ -367,12 +384,8 @@ pub fn parse(src: &str) -> Doc {
                 i += 1;
             }
             b.text = text.join("\n");
-        } else if let Some(head) =
-            annotated_table(&lines, i).or_else(|| table_start(&lines, i).then_some(i))
-        {
+        } else if table_start(&lines, i) {
             b.kind = "table".into();
-            // The annotations above the table (merged cells, backgrounds of the grid) are part of its block
-            i = head;
             while i < lines.len() && !is_blank(lines[i]) && lines[i].contains('|') {
                 i += 1;
             }
@@ -393,7 +406,7 @@ pub fn parse(src: &str) -> Doc {
                 }
                 i += 1;
             }
-            b.text = lines[start..i].join("\n");
+            b.text = lines[at..i].join("\n");
         }
         b.raw = lines[start..i].join("\n");
         placer.put(&mut b);
@@ -413,6 +426,25 @@ fn is_list(kind: &str) -> bool {
 
 /// Markdown of one block from its fields, without the newline at the end
 pub fn render(b: &Block) -> String {
+    let own = render_own(b);
+    if b.above.is_empty() || own.is_empty() {
+        return own;
+    }
+    let indent = if is_list(&b.kind) {
+        b.indent.as_str()
+    } else {
+        ""
+    };
+    let mut out = String::new();
+    for line in b.above.lines() {
+        out.push_str(indent);
+        out.push_str(line);
+        out.push('\n');
+    }
+    out + &own
+}
+
+fn render_own(b: &Block) -> String {
     let prefixed = |text: &str, first: &str, rest: &str| -> String {
         text.split('\n')
             .enumerate()
@@ -557,6 +589,9 @@ pub fn write(doc: &Doc) -> String {
 
 /// The next block would be read as a continuation of this one without an empty line between them
 fn joins(b: &Block, next: &Block) -> bool {
+    if !next.above.is_empty() {
+        return false;
+    }
     match (b.kind.as_str(), next.kind.as_str()) {
         // An annotation is a comment on its own line: it ends the paragraph before it
         (_, "para" | "table")
@@ -1074,12 +1109,93 @@ mod tests {
             "<!-- fili: begin fill=red -->\n<!-- fili: begin columns=2 -->\na\n<!-- fili: begin columns=2 -->\nb\n<!-- fili: break=column -->\n<!-- fili: end -->\nc\n<!-- fili: end -->\nd\n<!-- fili: end -->\n",
             "a\n<!-- fili: end -->\nb\n<!-- fili: break=column -->\nc\n",
             "```\n<!-- fili: begin columns=2 -->\n```\n",
+            "<!-- fili: begin columns=2 -->\na\n\n<!-- fili: fill=red -->\n\n<!-- fili: break=column -->\n- b\n<!-- fili: end -->\n",
         ] {
             assert_eq!(write(&parse(t)), t, "{t:?}");
         }
-        assert_eq!(places("<!-- fili: begin columns=2 -->\n<!-- fili: break=column -->\nc\n"), ["11:c"]);
-        let own = parse("<!-- fili: begin columns=2 -->\na\n\n<!-- fili: break=column float=right -->\n![[p]]\n");
-        assert_eq!((own.blocks[1].col, own.blocks[1].text.as_str()), (1, "<!-- fili: float=right -->\n![[p]]"));
+        assert_eq!(
+            places("<!-- fili: begin columns=2 -->\n<!-- fili: break=column -->\nc\n"),
+            ["11:c"]
+        );
+        let own = parse(
+            "<!-- fili: begin columns=2 -->\na\n\n<!-- fili: break=column float=right -->\n![[p]]\n",
+        );
+        assert_eq!(
+            (own.blocks[1].col, own.blocks[1].text.as_str()),
+            (1, "![[p]]")
+        );
+        assert_eq!(own.blocks[1].above, "<!-- fili: float=right -->");
+        // A break after an annotation, before anything
+        let own = parse(
+            "<!-- fili: begin columns=2 -->\na\n\n<!-- fili: fill=red -->\n<!-- fili: break=column -->\n# b\n",
+        );
+        assert_eq!(
+            (own.blocks[1].col, own.blocks[1].above.as_str()),
+            (1, "<!-- fili: fill=red -->")
+        );
+    }
+
+    #[test]
+    fn the_annotations_of_a_block_are_apart() {
+        let read = |t: &str| {
+            let d = parse(t);
+            assert_eq!(write(&d), t, "{t:?}");
+            d.blocks
+        };
+        let kinds = |b: &[Block]| {
+            b.iter()
+                .map(|b| format!("{}:{}:{}", b.kind, b.text, b.above.matches("fili").count()))
+                .collect::<Vec<_>>()
+        };
+        let t = "a\n<!-- fili: .boxed -->\n\n  <!-- fili: width=wide -->\n## b\n\n<!-- fili: fill=red -->\n```\nc\n```\n<!-- fili: fill=red -->\n> q\n> r\n<!-- fili: text=center -->\nd\ne\n<!-- fili: radius=s -->\n---\n<!-- fili: fill=red -->\nT\n===\n";
+        assert_eq!(
+            kinds(&read(t)),
+            [
+                "para:a:0",
+                "heading:b:2",
+                "code:c:1",
+                "quote:q\nr:1",
+                "para:d\ne:1",
+                "rule::1",
+                "table:T\n===:1"
+            ]
+        );
+        assert_eq!(
+            read(t)[1].above,
+            "<!-- fili: .boxed -->\n<!-- fili: width=wide -->"
+        );
+        // Above a list, or an item, nested too; a piece of an item is its text
+        let t = "<!-- fili: .boxed -->\n- a\n  <!-- fili: fill=red -->\n  - b\n    <!-- not ours -->\n<!-- fili: fill=blue -->\n- c\n";
+        assert_eq!(
+            kinds(&read(t)),
+            ["bullet:a:1", "bullet:b\n<!-- not ours -->:1", "bullet:c:1"]
+        );
+        assert_eq!(read(t)[1].depth, 1);
+        // Above nothing, it is only a line
+        assert_eq!(
+            kinds(&read("a\n\n<!-- fili: fill=red -->\n")),
+            ["para:a:0", "para:<!-- fili: fill=red -->:0"]
+        );
+        assert_eq!(
+            kinds(&read("<!-- fili: fill=red -->\n<!-- fili: end -->\n")).len(),
+            2
+        );
+
+        // Changed, they are written above the block, at the place of the item
+        let mut d = parse(t);
+        for b in &mut d.blocks {
+            b.dirty = true;
+        }
+        assert_eq!(write(&d), t);
+        d.blocks[0].above.clear();
+        d.blocks[2].kind = "para".into();
+        d.blocks[2].blanks = 0;
+        assert_eq!(
+            write(&d),
+            "- a\n  <!-- fili: fill=red -->\n  - b\n    <!-- not ours -->\n<!-- fili: fill=blue -->\nc\n"
+        );
+        d.blocks[2].text.clear();
+        assert!(!write(&d).contains("blue"));
     }
 
     #[test]

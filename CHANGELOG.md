@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.46.0
+
+- `FiliBlockEditor`: the look of any block (Fili Layout, `<!-- fili: .boxed width=wide -->` above it), from Block Layout in
+  the menus: named styles, background, width, alignment of the block and of the text, padding, margin, border, corners. The
+  annotations are no longer in the text of a block; those of a list go around all its items and stay when the first one
+  changes. `openLookMenu("layout")` opens the menu from the host. HTML export and printing show them.
+- Breaking: `doc::Block` has the annotations of a block in `above` (tables keep theirs in `text`); `insert::placed` is
+  gone, `fili_ui::markdown::frames` reads and writes them. A float is written `width=40% float=right`.
+- `FiliMenu`: a submenu may have submenus of its own. Without room beside its menu it takes its place, under a row that goes
+  back; a menu taller than the window scrolls. `overWindow` draws it over the whole window rather than in its parent: the
+  menus of `FiliBlockEditor` do.
+
 ## 0.45.0
 
 - `FiliBlockEditor`: blocks beside each other in 2 to 4 columns, regions of Fili Layout (`begin columns=2`, `break=column`,

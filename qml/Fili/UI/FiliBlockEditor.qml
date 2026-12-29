@@ -109,6 +109,8 @@ FocusScope {
     // A readable column in the middle, with room for the handles on its left
     readonly property int columnWidth: Math.min(list.width - 2 * 64, 760)
     readonly property int columnX: Math.round((list.width - columnWidth) / 2)
+    // The most a wide block takes: the handles keep their room
+    readonly property int pageWidth: Math.max(columnWidth, list.width - 2 * 48)
 
     // The rows floating on a side
     property var floatRows: []
@@ -137,20 +139,20 @@ FocusScope {
         }
         return { left: left, right: right, bottom: bottom };
     }
-    // The media or card a block is, with where it floats, or null
+    // The media or card a block is: how it is drawn (`side`, `share`), or null
     function floatable(i) {
         if (i < 0 || i >= blocks.count || blocks.get(i).kind !== "para")
             return null;
-        const p = JSON.parse(FiliMarkdown.placed(blocks.get(i).text));
-        return FiliMarkdown.embed(p.body) !== "" || FiliMarkdown.card(p.body) !== "" ? p : null;
+        const text = blocks.get(i).text;
+        return FiliMarkdown.embed(text) !== "" || FiliMarkdown.card(text) !== "" ? frameOf(blocks.get(i).above, false) : null;
     }
     function floatBlock(i, side) {
         if (!floatable(i))
             return;
-        const text = FiliMarkdown.floated(blocks.get(i).text, side, 0);
-        if (text === blocks.get(i).text)
+        const above = FiliMarkdown.floated(blocks.get(i).above, side, 0);
+        if (above === blocks.get(i).above)
             return;
-        setFields(i, { text: text });
+        setFields(i, { above: above });
         changed("struct", i);
     }
 
@@ -158,7 +160,7 @@ FocusScope {
         floatBlock(blockMode ? selFrom : current, side);
     }
 
-    readonly property var fields: ["kind", "text", "level", "indent", "depth", "marker", "number", "checked", "lang", "fence", "title", "fold", "blanks", "raw", "dirty", "region", "col", "keys", "pre"]
+    readonly property var fields: ["kind", "text", "level", "indent", "depth", "marker", "number", "checked", "lang", "fence", "title", "fold", "blanks", "raw", "dirty", "region", "col", "keys", "pre", "above"]
     readonly property var listKinds: ["bullet", "number", "todo"]
     readonly property var sourceKinds: ["code", "table", "front"]
 
@@ -181,7 +183,7 @@ FocusScope {
     function blank(kind) {
         return { kind: kind, text: "", level: 1, indent: "", depth: 0, marker: "-", number: 1, checked: false, lang: "", fence: "", title: "", fold: "", blanks: -1, raw: "", dirty: true,
             // -1: where the block before it is
-            region: -1, col: 0, keys: "", pre: "", uid: ++uidSeq };
+            region: -1, col: 0, keys: "", pre: "", above: "", uid: ++uidSeq };
     }
     function normalize(b) {
         const o = blank(b.kind || "para");
@@ -235,6 +237,126 @@ FocusScope {
     function isList(i) {
         return i >= 0 && i < blocks.count && listKinds.indexOf(blocks.get(i).kind) >= 0;
     }
+
+    // ---- The look of a block (Fili Layout, `<!-- fili: .boxed width=wide -->` above it) -----------------------------
+    // The annotations of a block: `above`, but for a table those at the top of its text (merged cells are there too)
+    readonly property var tableNotes: /^(?:[ \t]*(?:<!--\s*fili:.*-->[ \t]*)?\n)+/
+    function isGrid(kind, text) {
+        return kind === "table" && /^[ \t]*\|?[ \t]*:?-+/.test(text.replace(tableNotes, "").split("\n")[1] || "");
+    }
+    function notesIn(kind, above, text) {
+        if (above !== "" || !isGrid(kind, text))
+            return above;
+        const m = text.match(tableNotes);
+        return m ? m[0].trim() : "";
+    }
+    function notesAt(i) {
+        const b = blocks.get(i);
+        return notesIn(b.kind, b.above, b.text);
+    }
+    function setNotes(i, notes) {
+        const b = blocks.get(i);
+        if (b.above === "" && isGrid(b.kind, b.text))
+            setFields(i, { text: (notes === "" ? "" : notes + "\n") + b.text.replace(tableNotes, "") });
+        else
+            setFields(i, { above: notes });
+    }
+    function frameOf(notes, table) {
+        return JSON.parse(FiliMarkdown.frame(notes, table, look));
+    }
+    // The annotation above the first item of a list is for the list, above another one for that item and what is under it
+    function sameList(i, j) {
+        const a = blocks.get(i), b = blocks.get(j);
+        return (a.kind === "number") === (b.kind === "number") && a.marker === b.marker;
+    }
+    function firstItem(i) {
+        const depth = blocks.get(i).depth;
+        let first = i;
+        for (let j = i - 1; j >= 0 && isList(j) && columns.together(j, i) && blocks.get(j).depth >= depth; j--) {
+            if (blocks.get(j).depth > depth)
+                continue;
+            if (!sameList(i, j))
+                break;
+            first = j;
+        }
+        return first;
+    }
+    // The last block the annotation above `i` is for
+    function extent(i) {
+        if (!isList(i))
+            return i;
+        const depth = blocks.get(i).depth, whole = firstItem(i) === i;
+        let j = i + 1;
+        while (j < blocks.count && isList(j) && columns.together(i, j) && blocks.get(j).depth >= depth) {
+            if (blocks.get(j).depth === depth && (!whole || !sameList(i, j)))
+                break;
+            j++;
+        }
+        return j - 1;
+    }
+    // uid of an item: the frames it is in, from the outside [{notes, first, last, depth}]
+    property var groups: ({})
+    // The lists with an annotation: {uid, notes, depth, items: uids}, and the items of all the lists
+    property var framedLists: []
+    property var listItems: ({})
+    function regroup() {
+        const now = {}, lists = [], items = {};
+        for (let i = 0; i < blocks.count; i++) {
+            if (!isList(i))
+                continue;
+            const b = blocks.get(i);
+            items[b.uid] = true;
+            if (b.above === "")
+                continue;
+            const last = extent(i), all = [];
+            for (let j = i; j <= last; j++) {
+                const uid = blocks.get(j).uid;
+                all.push(uid);
+                (now[uid] = now[uid] || []).push({ notes: b.above, first: j === i, last: j === last, depth: b.depth });
+            }
+            if (firstItem(i) === i)
+                lists.push({ uid: b.uid, notes: b.above, depth: b.depth, items: all });
+        }
+        framedLists = lists;
+        listItems = lists.length > 0 ? items : {};
+        if (JSON.stringify(now) !== JSON.stringify(groups))
+            groups = now;
+    }
+    // After a change: the look of a list stays that of the list when its first item is gone or is no longer the first
+    function keepLists() {
+        for (const l of framedLists) {
+            const holder = indexOfUid(l.uid);
+            if (holder >= 0 && (blocks.get(holder).above !== l.notes || isList(holder) && blocks.get(holder).depth === l.depth && firstItem(holder) === holder))
+                continue;
+            const left = l.items.map(indexOfUid).filter(i => i >= 0 && isList(i) && blocks.get(i).depth === l.depth);
+            if (left.length === 0)
+                continue;
+            const first = firstItem(Math.min(...left)), uid = blocks.get(first).uid;
+            // It joined another list: it stays above its item
+            if (blocks.get(first).above !== "" || listItems[uid] && l.items.indexOf(uid) < 0)
+                continue;
+            if (holder >= 0)
+                setFields(holder, { above: "" });
+            setFields(first, { above: l.notes });
+        }
+    }
+    // One key for the blocks from..to (FiliMarkdown.framed); a list is changed as a whole. One undo step
+    function setFrame(from, to, key, value) {
+        let first = -1;
+        for (let i = from; i <= to; i = extent(i) + 1) {
+            if (blocks.get(i).kind === "front")
+                continue;
+            const notes = notesAt(i), made = FiliMarkdown.framed(notes, key, value);
+            if (made === notes)
+                continue;
+            setNotes(i, made);
+            if (first < 0)
+                first = i;
+        }
+        if (first >= 0)
+            changed("struct", first);
+    }
+
     // Number shown for a numbered item: the first of its run keeps its own, the next ones count on
     function displayNumber(i, own, depth) {
         let first = i, n = 0;
@@ -280,6 +402,7 @@ FocusScope {
         if (blocks.count === 0)
             blocks.append(blank("para"));
         columns.settle();
+        regroup();
         readStyles(true);
         loaded = true;
         stable = snapshot();
@@ -301,6 +424,7 @@ FocusScope {
         if (blocks.count === 0)
             blocks.append(blank("para"));
         columns.settle();
+        regroup();
         error = "";
         current = -1;
         readStyles(true);
@@ -417,8 +541,11 @@ FocusScope {
         edited();
     }
     function changed(kind, i) {
-        if (kind === "struct")
+        if (kind === "struct") {
             columns.settle();
+            keepLists();
+            regroup();
+        }
         const now = Date.now();
         if (!(kind === "type" && lastKind === "type" && lastIndex === i && now - lastTime < 1500)) {
             undoStack.push(stable);
@@ -438,6 +565,7 @@ FocusScope {
         for (const r of s.rows)
             blocks.append(Object.assign({}, r));
         columns.arrange();
+        regroup();
         clearSelection();
         stable = s;
         lastKind = "";
@@ -637,7 +765,7 @@ FocusScope {
             return true;
         }
         const one = JSON.parse(FiliMarkdown.joined(p.text, b.text));
-        setFields(i - 1, { text: one.text });
+        setFields(i - 1, p.text === "" && p.kind === "para" ? { text: one.text, above: b.above } : { text: one.text });
         blocks.remove(i);
         changed("struct", i - 1);
         focusBlock(i - 1, one.pos);
@@ -656,7 +784,7 @@ FocusScope {
             return true;
         } else {
             const one = JSON.parse(FiliMarkdown.joined(b.text, n.text));
-            setFields(i, { text: one.text });
+            setFields(i, b.text === "" && b.kind === n.kind && !isList(i) ? { text: one.text, above: n.above } : { text: one.text });
             blocks.remove(i + 1);
             changed("struct", i);
             focusBlock(i, one.pos);
@@ -858,8 +986,12 @@ FocusScope {
         changed("struct", from);
         focusBlock(Math.min(from, blocks.count - 1), from < blocks.count ? 0 : -1);
     }
+    // The copy of the first item of a list goes into the list, whose look it is
+    function copies(from, to) {
+        return rows(from, to).map((r, k) => isList(from + k) && firstItem(from + k) === from + k && extent(from + k) >= to - 1 ? Object.assign(r, { above: "" }) : r);
+    }
     function duplicateSelection() {
-        const copy = rows(selFrom, selTo + 1);
+        const copy = copies(selFrom, selTo + 1);
         const n = copy.length, at = selTo + 1;
         insertBlocks(at, copy, columns.whole(selFrom, selTo) ? columns.outside : columns.place(selTo));
         changed("struct", at);
@@ -897,7 +1029,9 @@ FocusScope {
             if (kind === "callout" && head.kind === "callout")
                 Object.assign(spec, { lang: head.lang, title: head.title, fold: head.fold });
             // Replaced, not changed in place: a text field that changes of format would report it as typing
-            const made = Object.assign(blank(kind), spec, { text: lines.join(kind === "heading" ? " " : "\n"), blanks: run[run.length - 1].blanks }, columns.place(start));
+            const made = Object.assign(blank(kind), spec, { text: lines.join(kind === "heading" ? " " : "\n"), blanks: run[run.length - 1].blanks,
+                // That of a list stays with the items left
+                above: wasList && !listy && extent(start) > end ? "" : head.above }, columns.place(start));
             blocks.remove(start, run.length);
             blocks.insert(start, made);
             gone += run.length - 1;
@@ -1024,8 +1158,97 @@ FocusScope {
                 it.editItem.select(a, b);
         });
     }
-    // The menu of the application: the colours or the styles (`what`: "colour", "style") of the selection
+    // The look of the blocks from..to, as a menu: what is checked is that of the first one
+    function layoutEntries(from, to) {
+        const f = frameOf(notesAt(from), blocks.get(from).kind === "table"), k = f.keys;
+        const inColumn = blocks.get(from).region > 0, floats = f.side !== "";
+        const has = key => k[key] || "";
+        const choice = (key, list) => list.map(x => x === null ? { separator: true } : ({ id: "frame:" + key + "=" + x[0], label: x[1], checked: has(key) === x[0] }));
+        const sizes = [["", FiliHost.tr("Default")], ["none", FiliHost.tr("None")], ["xs", FiliHost.tr("Extra Small")], ["s", FiliHost.tr("Small")],
+            ["m", FiliHost.tr("Medium")], ["l", FiliHost.tr("Large")], ["xl", FiliHost.tr("Extra Large")]];
+        const shares = ["75%", "66%", "50%", "33%", "25%"];
+        if (/%$/.test(has("width")) && shares.indexOf(has("width")) < 0)
+            shares.unshift(has("width"));
+        const widths = floats ? [] : [["", FiliHost.tr("Text Column")]].concat(inColumn ? [] : [["wide", FiliHost.tr("Wide")], ["full", FiliHost.tr("Full Width")]], [null]);
+        const line = has("border").split(","), drawn = line[0] === "thin" || line[0] === "thick";
+        const styled = styles.map(s => {
+            const value = key => (s.keys.find(x => x[0] === key) || ["", [""]])[1][0];
+            return { id: "frame:style=" + s.name, label: styleLabel(s), swatch: swatch("fill", value("fill")) || swatch("color", value("color")), checked: f.styles.indexOf(s.name) >= 0 };
+        });
+        const words = sourceKinds.concat(["rule"]).indexOf(blocks.get(from).kind) < 0;
+        return [
+            { id: "frame-styles", label: FiliHost.tr("Style"), children: styled.concat([{ separator: true },
+                { id: "frame:style=", label: FiliHost.tr("No Style"), checked: f.styles.length === 0 },
+                { id: "frame-style", label: FiliHost.tr("New Style from Block…"), enabled: styleKeys(f).length > 0 }]) },
+            { id: "frame-fills", label: FiliHost.tr("Background"), children: colourEntries("fill", has("fill") === "none" ? "" : has("fill")).map(e =>
+                e.separator ? e : Object.assign(e, { id: e.id === "fill-other" ? "frame-fill" : "frame:fill=" + e.id.slice(5) })) },
+            { separator: true },
+            { id: "frame-width", label: FiliHost.tr("Width"), children: choice("width", widths.concat(shares.map(x => [x, x]))) },
+            { id: "frame-align", label: FiliHost.tr("Align Block"), enabled: !floats && (f.share > 0 || floatable(from) !== null),
+                children: choice("align", [["", FiliHost.tr("Left")], ["center", FiliHost.tr("Center")], ["right", FiliHost.tr("Right")]]) },
+            { id: "frame-text", label: FiliHost.tr("Align Text"), enabled: words,
+                children: choice("text", [["", FiliHost.tr("Left")], ["center", FiliHost.tr("Center")], ["right", FiliHost.tr("Right")], ["justify", FiliHost.tr("Justify")]]) },
+            { id: "frame-padding", label: FiliHost.tr("Padding"), children: choice("padding", sizes) },
+            { id: "frame-margin", label: FiliHost.tr("Margin"), children: choice("margin", sizes) },
+            { id: "frame-border", label: FiliHost.tr("Border"), children: [
+                { id: "frame:border=", label: FiliHost.tr("Default"), checked: line[0] === "" },
+                { id: "frame:border=none", label: FiliHost.tr("None"), checked: line[0] === "none" },
+                { id: "frame:border=" + ["thin"].concat(line.slice(1)).join(","), label: FiliHost.tr("Thin"), checked: line[0] === "thin" },
+                { id: "frame:border=" + ["thick"].concat(line.slice(1)).join(","), label: FiliHost.tr("Thick"), checked: line[0] === "thick" },
+                { separator: true }
+            ].concat(drawn ? [{ id: "frame:border=" + line[0] + ",", label: FiliHost.tr("Default Colour"), checked: line.length < 2 }] : []).concat(Object.keys(hues).map(h => ({ id: "frame:border=" + (drawn ? line[0] : "thin") + "," + h, label: hueNames[h], swatch: swatch("color", h), checked: drawn && line[1] === h }))) },
+            { id: "frame-radius", label: FiliHost.tr("Corners"), children: choice("radius", [["", FiliHost.tr("Default")], ["none", FiliHost.tr("Square")],
+                ["s", FiliHost.tr("Slightly Rounded")], ["m", FiliHost.tr("Rounded")]]) },
+            { separator: true },
+            { id: "frame:clear-look=", label: FiliHost.tr("Clear Layout"), enabled: notesAt(from) !== "" && FiliMarkdown.framed(notesAt(from), "clear-look", "") !== notesAt(from) }
+        ];
+    }
+    // What a new style takes of a block: how it looks, not where it is
+    function styleKeys(f) {
+        return Object.keys(f.keys).filter(k => /^(align|text|fill|border|radius)$|^(margin|padding)(\.|$)/.test(k) || k === "width" && f.side === "").map(k => [k, f.keys[k].split(",")]);
+    }
+    // `id`: of an entry of layoutEntries, for the blocks from..to
+    function runLayout(id, from, to) {
+        if (id.startsWith("frame:")) {
+            const cut = id.indexOf("=");
+            // "thin,": the border without its colour (each entry has its own id)
+            setFrame(from, to, id.slice(6, cut), id.slice(cut + 1).replace(/,$/, ""));
+            return;
+        }
+        // A colour or a name to type
+        const f = frameOf(notesAt(from), blocks.get(from).kind === "table"), own = f.keys.fill || "";
+        const uids = rows(from, to + 1).map(r => r.uid);
+        valueFor = { uid: uids[0], uids: uids, what: id.slice(6), keys: styleKeys(f), base: f.styles[0] || "", pos: menuTarget && menuTarget.i >= 0 ? menuTarget.p : 0 };
+        menuRow = -1;
+        const it = list.itemAtIndex(from), p = it ? it.foot(ed) : Qt.point(columnX, 0);
+        valueField.open(p.x, p.y, valueFor.what === "fill" && own.startsWith("#") ? own : "");
+    }
+    // The look of a block becomes a style of this document, and the blocks take it: one undo step
+    function defineFrameStyle(uids, typed, base, keys) {
+        const name = FiliMarkdown.styleName(typed);
+        const front = FiliMarkdown.defineStyle(hasProperties ? blocks.get(0).text : "", name, base, JSON.stringify(keys));
+        if (front === "")
+            return false;
+        if (hasProperties) {
+            setFields(0, { text: front });
+        } else {
+            blocks.insert(0, Object.assign(blank("front"), { text: front }));
+            current++;
+            if (blockMode)
+                selectBlocks(selFrom + 1, selTo + 1);
+        }
+        readStyles(false);
+        const at = uids.map(indexOfUid).filter(i => i >= 0);
+        for (let i = Math.min(...at); i <= Math.max(...at); i = extent(i) + 1)
+            setNotes(i, FiliMarkdown.framed(FiliMarkdown.framed(notesAt(i), "clear-look", ""), "style", name));
+        changed("struct", Math.min(...at));
+        return true;
+    }
+    // The menu of the application: the colours or the styles (`what`: "colour", "style") of the selection, or the look of
+    // the block ("layout")
     function openLookMenu(what) {
+        if (what === "layout")
+            return openLayoutMenu();
         const edit = currentEdit();
         if (!edit || sourceKinds.indexOf(blocks.get(current).kind) >= 0)
             return false;
@@ -1037,6 +1260,22 @@ FocusScope {
         menuRow = current;
         const p = cursorPoint(current, a);
         contextMenu.open(p.x, p.y, list);
+        return true;
+    }
+    function openLayoutMenu() {
+        const edit = currentEdit();
+        if (!blockMode && !edit) {
+            if (current < 0 || current >= blocks.count)
+                return false;
+            selectBlocks(current, current);
+        }
+        const from = blockMode ? selFrom : current, it = list.itemAtIndex(from);
+        if (!it || blocks.get(from).kind === "front")
+            return false;
+        menuTarget = blockMode ? { i: -1 } : { i: current, a: edit.selectionStart, b: edit.selectionEnd, p: edit.cursorPosition };
+        menuRow = blockMode ? -1 : current;
+        const p = blockMode ? it.foot(ed) : cursorPoint(current, edit.selectionStart);
+        contextMenu.open(p.x, p.y, layoutEntries(from, blockMode ? selTo : current));
         return true;
     }
     function lookList(what, i, a, b) {
@@ -1101,14 +1340,22 @@ FocusScope {
             const t = ed.valueFor, i = t ? ed.indexOfUid(t.uid) : -1;
             if (i < 0)
                 return;
-            if (t.what === "style")
+            if (t.uids && t.what === "style")
+                ed.defineFrameStyle(t.uids, value, t.base, t.keys);
+            else if (t.uids)
+                ed.setFrame(i, i + t.uids.length - 1, "fill", ed.exactColour(value));
+            else if (t.what === "style")
                 ed.defineStyle(i, t.a, t.b, value, t.base, t.keys);
             else
                 ed.setLook(i, t.a, t.b, t.what, ed.exactColour(value));
         }
         onClosed: {
             const t = ed.valueFor, i = t ? ed.indexOfUid(t.uid) : -1;
-            if (i >= 0)
+            if (i >= 0 && t.uids && ed.blockMode)
+                blockKeys.forceActiveFocus();
+            else if (i >= 0 && t.uids)
+                ed.focusBlock(i, t.pos);
+            else if (i >= 0)
                 ed.selectText(i, t.a, t.b);
         }
     }
@@ -1128,6 +1375,7 @@ FocusScope {
                     { id: "mark:`", label: FiliHost.tr("Inline Code") }] },
                 ...lookEntries(i, menuTarget.a, menuTarget.b),
                 { id: "link", label: FiliHost.tr("Add Link") }, { id: "note-link", label: FiliHost.tr("Link to a Note") });
+        list.push({ id: "layout", label: FiliHost.tr("Block Layout"), children: layoutEntries(i, i) });
         list.push(turnEntries(), { id: "table", label: FiliHost.tr("Insert Table") }, { separator: true },
             { id: "duplicate", label: FiliHost.tr("Duplicate Block") },
             { id: "delete", label: FiliHost.tr("Delete Block"), danger: true });
@@ -1158,6 +1406,7 @@ FocusScope {
             { id: "block-copy", label: FiliHost.tr("Copy"), hint: "Ctrl+C" },
             { id: "duplicate", label: FiliHost.tr("Duplicate"), hint: "Ctrl+D" },
             { separator: true },
+            { id: "layout", label: FiliHost.tr("Block Layout"), enabled: blocks.get(selFrom).kind !== "front", children: layoutEntries(selFrom, selTo) },
             turnEntries(),
             { id: "table", label: FiliHost.tr("Insert Table") },
             { id: "up", label: FiliHost.tr("Move Up"), hint: "Ctrl+Shift+↑" },
@@ -1207,6 +1456,8 @@ FocusScope {
                 turnInto(id.slice(5));
             else if (id.startsWith("float:"))
                 floatBlock(selFrom, id.slice(6));
+            else if (id.startsWith("frame"))
+                runLayout(id, selFrom, selTo);
             else if (id === "columns:add")
                 columns.add(selFrom);
             else if (id === "columns:none")
@@ -1241,6 +1492,8 @@ FocusScope {
             setLook(t.i, t.a, t.b, id.slice(0, cut), id.slice(cut + 1));
         } else if (/^(color|fill)-other$|^style-new$/.test(id)) {
             openValueField(t.i, t.a, t.b, id.split("-")[0]);
+        } else if (id.startsWith("frame")) {
+            runLayout(id, t.i, t.i);
         } else if (id === "link") {
             openLinkField(t.i, t.a, t.b);
         } else if (id === "note-link") {
@@ -1254,7 +1507,7 @@ FocusScope {
         } else if (id.startsWith("turn:")) {
             turnInto(id.slice(5));
         } else if (id === "duplicate") {
-            insertBlocks(t.i + 1, rows(t.i, t.i + 1));
+            insertBlocks(t.i + 1, copies(t.i, t.i + 1));
             changed("struct", t.i + 1);
             focusBlock(t.i + 1, -1);
         } else if (id === "delete") {
@@ -1334,6 +1587,7 @@ FocusScope {
     // The people of a field of type person, when there are several: the one chosen is opened in the address book
     FiliMenu {
         id: peopleMenu
+        overWindow: true
         onActivated: uid => ed.contactOpened(uid)
     }
     function openPeople(people, at) {
@@ -1364,6 +1618,7 @@ FocusScope {
 
     FiliMenu {
         id: contextMenu
+        overWindow: true
         onActivated: id => id.startsWith("type:") ? ed.setPropertyType(id.slice(5)) : ed.runContext(id)
         // Closed: the keyboard goes back where it was, after the command chosen (if any) has run
         onVisibleChanged: if (!visible) Qt.callLater(ed.menuClosed)
@@ -1881,6 +2136,7 @@ FocusScope {
     readonly property bool tableMenuOpen: tableRun !== null
     FiliMenu {
         id: tableMenu
+        overWindow: true
         onActivated: id => { const f = ed.tableRun; ed.tableRun = null; if (f) f(id); }
     }
     function openTableMenu(at, entries, run) {
@@ -2261,15 +2517,15 @@ FocusScope {
         return path !== "" && FiliMarkdown.stamp(file) !== "" ? file : "";
     }
     function resizeEmbed(i, width, height) {
-        const text = blocks.get(i).text;
-        const p = floatable(i);
-        // A float is sized by its share of the column
-        const line = p && p.side !== ""
-            ? FiliMarkdown.floated(text, p.side, width > 0 ? Math.max(15, Math.min(70, Math.round(width * 100 / columnWidth))) : 40)
-            : FiliMarkdown.resized(text, width, height);
-        if (line === blocks.get(i).text)
+        const b = blocks.get(i), p = floatable(i);
+        const share = most => Math.max(15, Math.min(most, Math.round(width * 100 / columnWidth)));
+        // A float, or a block with a width of its own, is sized by its share of the column
+        const o = !p ? {} : p.side !== "" ? { above: FiliMarkdown.floated(b.above, p.side, width > 0 ? share(70) : 40) }
+            : p.share > 0 || p.width === "wide" || p.width === "full" ? { above: FiliMarkdown.framed(b.above, "width", width > 0 ? share(100) + "%" : "") }
+            : { text: FiliMarkdown.resized(b.text, width, height) };
+        if (Object.keys(o).every(k => o[k] === b[k]))
             return;
-        setFields(i, { text: line });
+        setFields(i, o);
         changed("struct", i);
     }
     // A thing of another application: the host opens it; the web and mail, their application
