@@ -27,7 +27,7 @@ impl Notes {
         for line in above.lines().filter(|l| !l.trim().is_empty()) {
             match parse_line(line) {
                 Some(Ok(a)) if a.kind == Kind::Block => {
-                    a.items.into_iter().for_each(|i| notes.add(i))
+                    a.items.into_iter().for_each(|i| notes.add(i));
                 }
                 _ => notes.odd.push(line.trim().to_string()),
             }
@@ -120,12 +120,12 @@ fn em(size: &str) -> f32 {
 fn sides(pairs: &Pairs, name: &str) -> [Option<f32>; 4] {
     let mut out = [None; 4];
     for (key, values) in pairs {
-        let v: Vec<f32> = values.iter().map(|v| em(v)).collect();
+        let sizes: Vec<f32> = values.iter().map(|v| em(v)).collect();
         if key == name {
-            out = match v[..] {
+            out = match sizes[..] {
                 [a] => [a; 4],
                 [a, b] => [a, b, a, b],
-                [a, b, c, d] => [a, b, c, d],
+                [top, right, bottom, left] => [top, right, bottom, left],
                 _ => continue,
             }
             .map(Some);
@@ -134,7 +134,7 @@ fn sides(pairs: &Pairs, name: &str) -> [Option<f32>; 4] {
                 .iter()
                 .position(|s| key.ends_with(s))
         {
-            out[at] = v.first().copied();
+            out[at] = sizes.first().copied();
         }
     }
     out
@@ -279,6 +279,8 @@ pub fn css(above: &str, table: bool, look: &Look) -> String {
         };
         put("margin-left", &format!("{left}%"));
         put("margin-right", &format!("{right}%"));
+    } else if table && (f.width == "wide" || f.width == "full") {
+        put("width", "100%");
     } else if table && !f.align.is_empty() {
         put("margin-left", if f.align == "left" { "0" } else { "auto" });
         put(
@@ -343,7 +345,9 @@ pub fn with(above: &str, key: &str, value: &str) -> String {
     }
     match key {
         "clear-look" => {
-            LOOKS.iter().for_each(|k| notes.drop_key(k));
+            for k in LOOKS {
+                notes.drop_key(k);
+            }
             if notes.value("float").is_none() {
                 notes.drop_key("width");
             }

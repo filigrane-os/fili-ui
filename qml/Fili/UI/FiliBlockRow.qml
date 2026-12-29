@@ -30,20 +30,116 @@ Item {
     // Lists and quotes sit inside the column, their marker before the text
     readonly property int indentPx: (listy ? model.depth * 26 : 0) + markerWidth
     // At the top of a column a heading keeps level with the blocks beside it
-    readonly property int padTop: kind === "heading" ? (cell && cell.first ? 3 : model.level <= 2 ? 20 : 12) : boxed ? 8 : 3
-    readonly property int padBottom: boxed ? 8 : 3
+    readonly property int restTop: kind === "heading" ? (cell && cell.first ? 3 : model.level <= 2 ? 20 : 12) : boxed ? 8 : 3
+    readonly property int restBottom: boxed ? 8 : 3
+    readonly property int padTop: Math.round(tall.top)
+    readonly property int padBottom: Math.round(tall.bottom)
     readonly property int fontSize: {
-        if (kind !== "heading")
-            return mono ? editor.bodySize - 1 : editor.bodySize;
-        return Math.round(editor.bodySize * [1.75, 1.45, 1.2, 1.08, 1.0, 1.0][model.level - 1]);
+        const base = kind !== "heading" ? (mono ? editor.bodySize - 1 : editor.bodySize)
+            : editor.bodySize * [1.75, 1.45, 1.2, 1.08, 1.0, 1.0][model.level - 1];
+        return Math.round(base * letters.size / 100);
     }
-    readonly property color textColor: kind === "todo" && model.checked ? FiliTheme.muted : FiliTheme.text
+    readonly property string fontFamily: mono || letters.font === "mono" ? FiliTheme.mono : letters.font === "serif" ? "serif" : FiliTheme.font
+    readonly property int fontWeight: letters.weight > 0 ? letters.weight : kind === "heading" ? FiliTheme.weightAccent : Font.Normal
+    readonly property color textColor: kind === "todo" && model.checked ? FiliTheme.muted : letters.color !== "" ? letters.color : FiliTheme.text
+    readonly property int textAlign: ({ center: Text.AlignHCenter, right: Text.AlignRight, justify: Text.AlignJustify })[letters.text] || Text.AlignLeft
     // Middle of the first line, where the marker and the handle sit
-    readonly property real firstLine: clearance + padTop + (boxed ? box.inner : 0) + metrics.height / 2
+    readonly property real firstLine: clearance + padTop + (boxed ? box.pad[0] : 0) + metrics.height / 2
 
-    // A media or a card under `<!-- fili: float=right -->`: the following blocks run beside it
-    readonly property var placed: kind === "para" && String(model.text).startsWith("<!-- fili:") ? JSON.parse(FiliMarkdown.placed(model.text)) : null
-    readonly property string line: placed ? placed.body : model.text
+    // ---- Its look (Fili Layout, `<!-- fili: .boxed width=wide -->` above the block) ---------------------------------
+    // The frames around it, from the outside: those of the lists it is in, its own. {f: markdown::frames::Frame, first, last:
+    // the block is at the top, at the bottom of the frame, depth: of the list}
+    readonly property var frames: {
+        if (listy)
+            return (editor.groups[model.uid] || []).map(g => ({ f: editor.frameOf(g.notes, false), first: g.first, last: g.last, depth: g.depth }));
+        const notes = editor.notesIn(kind, model.above, model.text);
+        return notes === "" ? [] : [{ f: editor.frameOf(notes, kind === "table"), first: true, last: true, depth: 0 }];
+    }
+    readonly property var own: frames.length > 0 ? frames[frames.length - 1].f : null
+    readonly property var letters: {
+        const l = { color: "", size: 100, weight: 0, font: "", text: "" };
+        for (const g of frames) {
+            for (const k of ["color", "weight", "font", "text"])
+                if (g.f[k])
+                    l[k] = g.f[k];
+            if (g.f.size > 0)
+                l.size = g.f.size;
+        }
+        return l;
+    }
+    // A size of the annotations (em of the text of the note), or what it is when they say none
+    function em(size, otherwise) {
+        return size === null || size === undefined ? otherwise : size * editor.bodySize;
+    }
+    function framed(f) {
+        return f.fill !== "" || f.border !== null && f.border.width > 0;
+    }
+    // Above and under the text; `tops`, `bottoms`: how far the frames are from the top and the bottom of the row
+    readonly property var tall: {
+        const tops = [], bottoms = [];
+        const side = (at, edge, rest, out) => {
+            let y = 0, left = rest;
+            for (const g of frames) {
+                if (g[edge]) {
+                    y += em(g.f.margin[at], left);
+                    left = 0;
+                }
+                out.push(y);
+                // That of a box is inside it
+                if (g[edge] && !boxed)
+                    y += em(g.f.padding[at], framed(g.f) ? FiliTheme.space2 : 0);
+            }
+            return y + left;
+        };
+        const top = side(0, "first", restTop, tops), bottom = side(2, "last", restBottom, bottoms);
+        return { top: top, bottom: bottom, tops: tops, bottoms: bottoms };
+    }
+    // Across: where the text (its marker included) goes, `boxes`: the frames
+    readonly property var wide: {
+        let x = colX + insetLeft, w = colW - insetLeft - insetRight, depth = 0;
+        const boxes = [];
+        if (floating) {
+            x = colX + (side === "right" ? colW - floatWidth : 0);
+            w = floatWidth;
+        }
+        for (const g of frames) {
+            const f = g.f;
+            x += (g.depth - depth) * 26;
+            w -= (g.depth - depth) * 26;
+            depth = g.depth;
+            if (!floating) {
+                if (f.share > 0 && f.side === "") {
+                    const part = w * Math.min(100, f.share) / 100;
+                    x += (w - part) * (f.align === "right" ? 1 : f.align === "center" ? 0.5 : 0);
+                    w = part;
+                } else if (roomy && depth === 0 && (f.width === "wide" || f.width === "full")) {
+                    // As wide as four thirds of the column, or as the page; the handle keeps its place on the left
+                    const page = editor.pageWidth;
+                    const to = f.width === "full" ? page : Math.min(page, colW * 4 / 3);
+                    x -= (to - w) / 2;
+                    w = to;
+                }
+                const left = em(f.margin[3], 0), right = em(f.margin[1], 0);
+                x += left;
+                w -= left + right;
+            }
+            boxes.push({ x: x, w: Math.max(24, w) });
+            if (!boxed) {
+                const rest = framed(f) ? FiliTheme.space2 : 0;
+                const left = em(f.padding[3], rest), right = em(f.padding[1], rest);
+                x += left;
+                w -= left + right;
+            }
+        }
+        return { x: x, w: Math.max(24, w), depth: depth, boxes: boxes };
+    }
+    // The left side of what is drawn
+    readonly property real edge: wide.boxes.length > 0 ? wide.boxes[0].x : wide.x
+    // The page beside its column is free
+    readonly property bool roomy: !cell && insetLeft === 0 && insetRight === 0
+    // Its width is not that of the column: a picture takes it
+    readonly property bool sized: own !== null && own.side === "" && (own.share > 0 || roomy && (own.width === "wide" || own.width === "full"))
+
     // Beside other blocks, in a column (FiliColumns): its column, how far from its place in the list it is drawn, and the
     // height it takes there
     readonly property var cell: editor.columns.cells[model.uid] || null
@@ -53,10 +149,11 @@ Item {
     readonly property real drawnY: y + shift
     readonly property real natural: Math.ceil(padTop + body.height + padBottom)
     onNaturalChanged: if (model.region > 0) Qt.callLater(editor.columns.arrange)
-    readonly property bool sided: placed !== null && placed.side !== "" && !cell
-    readonly property string side: sided && drawn ? placed.side : ""
+    // A media or a card under `<!-- fili: float=right -->`: the following blocks run beside it
+    readonly property bool sided: kind === "para" && own !== null && own.side !== "" && !cell
+    readonly property string side: sided && drawn ? own.side : ""
     readonly property bool floating: side !== "" && !cell
-    readonly property int floatWidth: floating ? Math.round(editor.columnWidth * Math.max(15, Math.min(70, placed.width || 40)) / 100) : 0
+    readonly property int floatWidth: floating ? Math.round(editor.columnWidth * Math.max(15, Math.min(70, own.share || 40)) / 100) : 0
     // On the left, room for the handle of the blocks beside it
     readonly property int floatGap: side === "left" ? 52 : 20
     // Where the list put the row, followed once the layout settles: the height below depends on it, and the list moves
@@ -86,16 +183,16 @@ Item {
 
     // A paragraph that is only an embed is drawn as what it embeds while it is not edited
     readonly property var embed: {
-        if (kind !== "para" || String(line).indexOf("![") !== 0 || editing)
+        if (kind !== "para" || String(model.text).indexOf("![") !== 0 || editing)
             return null;
-        const e = FiliMarkdown.embed(line);
+        const e = FiliMarkdown.embed(model.text);
         return e === "" ? null : JSON.parse(e);
     }
     // A line that is only a link to a person, an event or a conversation: a card, once the host knows what it is
     readonly property var link: {
-        if (kind !== "para" || editing || !editor.cardFor || String(line).trim().charAt(0) !== "[")
+        if (kind !== "para" || editing || !editor.cardFor || String(model.text).trim().charAt(0) !== "[")
             return null;
-        const c = FiliMarkdown.card(line);
+        const c = FiliMarkdown.card(model.text);
         return c === "" ? null : JSON.parse(c);
     }
     readonly property var card: link && editor.embedRev >= 0 ? editor.cardFor(link.target) : null
@@ -164,9 +261,9 @@ Item {
 
     FontMetrics {
         id: metrics
-        font.family: row.mono ? FiliTheme.mono : FiliTheme.font
+        font.family: row.fontFamily
         font.pixelSize: row.fontSize
-        font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
+        font.weight: row.fontWeight
     }
 
     HoverHandler { id: hover; enabled: !row.cell }
@@ -202,14 +299,45 @@ Item {
             font.pixelSize: row.fontSize
         }
 
+        // The frames of the annotations, one shape over the items of a list. That of a box is the box itself
+        Repeater {
+            model: row.boxed ? 0 : row.frames.length
+            Rectangle {
+                required property int index
+                readonly property var g: row.frames[index] || null
+                readonly property var at: row.wide.boxes[index] || null
+                readonly property real r: g && g.f.radius !== null ? g.f.radius : 0
+                readonly property int line: g && g.f.border ? g.f.border.width : 0
+                readonly property color lineColor: line > 0 && g.f.border.color !== "" ? g.f.border.color : FiliTheme.border
+                visible: g !== null && at !== null && row.framed(g.f)
+                x: at ? at.x : 0
+                y: row.clearance + (row.tall.tops[index] || 0)
+                width: at ? at.w : 0
+                height: Math.max(0, row.natural - (row.tall.tops[index] || 0) - (row.tall.bottoms[index] || 0))
+                color: g && g.f.fill !== "" ? g.f.fill : "transparent"
+                topLeftRadius: g && g.first ? r : 0
+                topRightRadius: topLeftRadius
+                bottomLeftRadius: g && g.last ? r : 0
+                bottomRightRadius: bottomLeftRadius
+                // Between two items of a list there is no line
+                border.width: g && g.first && g.last ? line : 0
+                border.color: lineColor
+                Rectangle { visible: parent.border.width === 0; width: parent.line; height: parent.height; color: parent.lineColor }
+                Rectangle { visible: parent.border.width === 0; x: parent.width - width; width: parent.line; height: parent.height; color: parent.lineColor }
+                Rectangle { visible: parent.border.width === 0 && parent.g !== null && parent.g.first; width: parent.width; height: parent.line; color: parent.lineColor }
+                Rectangle { visible: parent.border.width === 0 && parent.g !== null && parent.g.last; y: parent.height - height; width: parent.width; height: parent.line; color: parent.lineColor }
+            }
+        }
+
         // Selected (block selection): one shape over the selected blocks, rounded only at its top and its bottom
         Rectangle {
             readonly property bool first: row.index === row.editor.selFrom || row.cell !== null && row.cell.first
             readonly property bool last: row.index === row.editor.selTo || row.cell !== null && row.cell.last
             readonly property real r: FiliTheme.radiusControl
-            x: row.floating ? body.x - 6 : row.colX + row.insetLeft - 6
+            readonly property real start: Math.min(row.colX + row.insetLeft, row.edge)
+            x: row.floating ? body.x - 6 : start - 6
             y: row.floating ? body.y - 3 : first ? row.clearance + row.padTop - 3 : 0
-            width: row.floating ? body.width + 12 : row.colW - row.insetLeft - row.insetRight + 12
+            width: row.floating ? body.width + 12 : Math.max(row.colX + row.colW - row.insetRight, body.x + body.width) - start + 12
             height: row.floating ? body.height + 6 : (last ? row.clearance + row.padTop + body.height + 3 : holder.height) - y
             topLeftRadius: first ? r : 0
             topRightRadius: first ? r : 0
@@ -223,7 +351,8 @@ Item {
         Row {
             id: gutter
             // Right of a float on the right: left of it is the text
-            x: row.side === "right" ? body.x + body.width + 6 : row.colX + row.insetLeft + row.indentPx - row.markerWidth - width - 6
+            x: row.side === "right" ? body.x + body.width + 6
+                : (row.listy && row.model.depth > 0 ? body.x - row.markerWidth : Math.min(body.x - row.markerWidth, row.edge)) - width - 6
             y: row.firstLine - height / 2
             spacing: 0
             visible: !row.properties
@@ -291,10 +420,9 @@ Item {
         // ---- Body ----------------------------------------------------------------------------------------------
         Item {
             id: body
-            x: row.floating ? row.colX + (row.side === "right" ? row.colW - row.floatWidth : 0)
-                : row.colX + row.insetLeft + row.indentPx
+            x: row.wide.x + row.indentPx - row.wide.depth * 26
             y: row.clearance + row.padTop
-            width: row.floating ? row.floatWidth : row.colW - row.insetLeft - row.insetRight - row.indentPx
+            width: Math.max(24, row.wide.w - row.indentPx + row.wide.depth * 26)
             height: row.kind === "rule" ? 21 : box.height
             HoverHandler { id: overBody; enabled: row.floating }
 
@@ -321,19 +449,21 @@ Item {
             Rectangle {
                 id: box
                 visible: row.kind !== "rule"
-                readonly property int inner: row.boxed ? FiliTheme.space2 + (row.kind === "code" ? 0 : 0) : 0
+                // The annotations may change each thing of it
+                readonly property var f: row.boxed ? row.own : null
+                readonly property var pad: [0, 1, 2, 3].map(k => !row.boxed ? 0 : f ? Math.round(row.em(f.padding[k], FiliTheme.space2)) : FiliTheme.space2)
                 width: parent.width
-                height: row.kind === "rule" ? 0 : column.height + 2 * inner
-                radius: FiliTheme.radiusControl
-                color: !row.boxed ? "transparent" : row.kind === "callout" ? FiliTheme.alpha(FiliTheme.accentColor, 0.08) : FiliTheme.surface
-                border.color: row.boxed ? FiliTheme.divider : "transparent"
-                border.width: row.boxed ? 1 : 0
+                height: row.kind === "rule" ? 0 : column.height + pad[0] + pad[2]
+                radius: f && f.radius !== null ? f.radius : FiliTheme.radiusControl
+                color: !row.boxed ? "transparent" : f && f.fill !== "" ? f.fill : row.kind === "callout" ? FiliTheme.alpha(FiliTheme.accentColor, 0.08) : FiliTheme.surface
+                border.color: !row.boxed ? "transparent" : f && f.border && f.border.color !== "" ? f.border.color : FiliTheme.divider
+                border.width: !row.boxed ? 0 : f && f.border ? f.border.width : 1
 
                 Column {
                     id: column
-                    x: box.inner
-                    y: box.inner
-                    width: box.width - 2 * box.inner
+                    x: box.pad[3]
+                    y: box.pad[0]
+                    width: box.width - box.pad[1] - box.pad[3]
                     spacing: FiliTheme.space1
 
                     // Header of a callout (type and title), of the properties, the language of a code block
@@ -411,8 +541,8 @@ Item {
                                 width: 6
                                 height: 6
                                 radius: 3
-                                color: row.model.depth % 2 === 0 ? FiliTheme.text : "transparent"
-                                border.color: FiliTheme.text
+                                color: row.model.depth % 2 === 0 ? row.textColor : "transparent"
+                                border.color: row.textColor
                                 border.width: 1
                             }
                             Text {
@@ -421,8 +551,8 @@ Item {
                                 anchors.rightMargin: 6
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: row.editor.displayNumber(row.index, row.model.number, row.model.depth) + (row.model.marker === ")" ? ")" : ".")
-                                color: FiliTheme.text
-                                font.family: FiliTheme.font
+                                color: row.textColor
+                                font.family: row.fontFamily
                                 font.pixelSize: row.fontSize
                                 font.features: { "tnum": 1 }
                             }
@@ -463,9 +593,10 @@ Item {
                             width: parent.width
                             visible: row.editing || row.mono && !row.properties
                             color: row.textColor
-                            font.family: row.mono ? FiliTheme.mono : FiliTheme.font
+                            font.family: row.fontFamily
                             font.pixelSize: row.fontSize
-                            font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
+                            font.weight: row.fontWeight
+                            horizontalAlignment: row.textAlign
                             wrapMode: row.mono ? TextEdit.WrapAnywhere : TextEdit.Wrap
                             textFormat: row.mono ? TextEdit.PlainText : TextEdit.RichText
                             selectByMouse: true
@@ -526,19 +657,23 @@ Item {
                             id: preview
                             width: parent.width
                             visible: !row.editing && !row.mono && !row.drawn
-                            text: row.mono || row.drawn ? "" : FiliMarkdown.html(row.line, FiliTheme.accentColor.toString(), row.editor.linkDays, row.editor.look, row.fontSize)
+                            text: row.mono || row.drawn ? "" : FiliMarkdown.html(row.model.text, FiliTheme.accentColor.toString(), row.editor.linkDays, row.editor.look, row.fontSize)
                             textFormat: Text.RichText
                             wrapMode: Text.Wrap
                             color: row.textColor
                             linkColor: FiliTheme.accentColor
-                            font.family: FiliTheme.font
+                            font.family: row.fontFamily
                             font.pixelSize: row.fontSize
-                            font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
+                            font.weight: row.fontWeight
+                            horizontalAlignment: row.textAlign
                             font.strikeout: row.kind === "todo" && row.model.checked
                         }
                         Loader {
                             id: embedLoader
                             width: parent.width
+                            // A picture narrower than its place sits where the block does
+                            x: !item || row.own === null || row.floating || row.sized ? 0
+                                : Math.round((width - item.boxWidth) * (row.own.align === "right" ? 1 : row.own.align === "center" ? 0.5 : 0))
                             // Over the press that edits: a click on the card or the picture opens it, one beside it edits
                             z: 2
                             active: row.embed !== null
@@ -546,9 +681,9 @@ Item {
                             height: item ? item.implicitHeight : 0
                             sourceComponent: FiliEmbed {
                                 width: embedLoader.width
-                                // A float gives its width
+                                // A float gives its width, and so does a block with one
                                 what: !row.embed ? ({ kind: "file", name: "", target: "", width: 0, height: 0, page: 0, web: false })
-                                    : row.floating ? Object.assign({}, row.embed, { width: row.floatWidth, height: 0 }) : row.embed
+                                    : row.floating || row.sized ? Object.assign({}, row.embed, { width: Math.floor(embedLoader.width), height: 0 }) : row.embed
                                 path: row.editor.embedRev >= 0 && !what.web ? row.editor.embedPath(what.target) : ""
                                 preview: row.editor.previewFor && path !== "" && row.editor.embedRev >= 0 && (what.kind === "pdf" || what.kind === "video")
                                     ? row.editor.previewFor(what, path) : ""
@@ -626,7 +761,7 @@ Item {
             x: row.floating ? body.x : gutter.x
             y: row.floating ? body.y : 0
             // A grid has its own right click on its cells
-            width: row.floating ? body.width : row.gridded ? row.colX + row.insetLeft - x : row.colX + row.colW - row.insetRight - x
+            width: row.floating ? body.width : row.gridded ? body.x - x : Math.max(row.colX + row.colW - row.insetRight, body.x + body.width) - x
             height: row.floating ? body.height : parent.height
             z: 5
             acceptedButtons: Qt.RightButton
@@ -691,7 +826,7 @@ Item {
     }
     // Where a menu goes under the block, in the coordinates of `target`
     function foot(target) {
-        return holder.mapToItem(target, colX, holder.height);
+        return holder.mapToItem(target, frames.length > 0 && !floating ? edge : colX, holder.height);
     }
     function cursorX() {
         return edit.mapToItem(editor, edit.cursorRectangle.x, 0).x;

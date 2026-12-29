@@ -277,7 +277,7 @@ pub fn parse(src: &str) -> Doc {
         if let Some(at) = annotated(&lines, i) {
             i = at;
             // The annotations of a table (merged cells, backgrounds of the grid) are part of its text
-            if !(table_start(&lines, at) && !starts_block(lines[at])) {
+            if !table_start(&lines, at) || starts_block(lines[at]) {
                 let notes = lines[start..at].iter().map(|l| l.trim());
                 b.above = notes
                     .filter(|l| !l.is_empty())

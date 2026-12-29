@@ -1,8 +1,9 @@
 //! Markdown to what leaves the machine: HTML with its styles in the tags (a mail), and clean Markdown as the plain text
 //! version. What belongs to the user's notes never goes out: front matter, `%% comments %%`, HTML comments, local paths,
 //! the address behind a mention. Local images become attachments (`cid:`), which the host must show before sending.
+use super::frames;
 use super::regions::{self, Mark, Reader};
-use super::spans::{self, Target};
+use super::spans::{self, Look, Target};
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, format_commonmark, format_html, parse_document};
 use serde::Serialize;
@@ -39,6 +40,7 @@ pub fn export(markdown: &str, base: Option<&Path>) -> Export {
     let arena = Arena::new();
     let root = parse_document(&arena, &source, &options);
     let bounds = columns(root);
+    let framed = frames_of(root, &look);
     clean(root, base, &mut attachments);
     let coloured = spans::undress(root, &look, Target::Web);
     let mut text = String::new();
@@ -53,14 +55,110 @@ pub fn export(markdown: &str, base: Option<&Path>) -> Export {
             None => root.append(raw),
         }
     }
+    // After the bounds of the columns: each mark is right before the tag of its block
+    for (node, mark) in framed {
+        node.insert_before(arena.alloc(AstNode::from(NodeValue::Raw(mark))));
+    }
     let mut html = String::new();
     let _ = format_html(root, &options, &mut html);
 
     Export {
-        html: side_by_side(&styled(&html.replace(spans::GUARD, ""))),
+        html: side_by_side(&dressed(&styled(&html.replace(spans::GUARD, "")))),
         text,
         attachments,
     }
+}
+
+/// What stands in the HTML for the look of the next block, up to `-->`: "<!--look:CSS-->", with a "!" for a picture that
+/// fills its share of the width
+const LOOK: &str = "<!--look:";
+
+/// The blocks under annotations, each with its mark. Above a list: all of it, or the item when the list goes on there
+fn frames_of<'a>(root: &'a AstNode<'a>, look: &Look) -> Vec<(&'a AstNode<'a>, String)> {
+    let mut out = Vec::new();
+    for node in root.descendants() {
+        if notes(node).is_some() || matches!(node.data.borrow().value, NodeValue::FrontMatter(_)) {
+            continue;
+        }
+        let mut lines = Vec::new();
+        let mut before = node.previous_sibling();
+        while let Some((n, html)) = before.and_then(|n| Some((n, notes(n)?))) {
+            lines.insert(0, html);
+            before = n.previous_sibling();
+        }
+        if lines.is_empty() {
+            continue;
+        }
+        let above = lines.join("\n");
+        let table = matches!(node.data.borrow().value, NodeValue::Table(_));
+        let f = frames::frame(&above, table, look);
+        let mut css = frames::css(&above, table, look);
+        if css.is_empty() {
+            continue;
+        }
+        let goes_on = before.is_some_and(|b| match (&b.data.borrow().value, &node.data.borrow().value) {
+            (NodeValue::List(a), NodeValue::List(b)) => a.list_type == b.list_type && a.bullet_char == b.bullet_char && a.delimiter == b.delimiter,
+            _ => false,
+        });
+        let target = node.first_child().filter(|_| goes_on).unwrap_or(node);
+        let mut inside = node.children();
+        let picture = matches!((inside.next(), inside.next()), (Some(i), None) if matches!(i.data.borrow().value, NodeValue::Image(_)));
+        // The markers of a list are in its padding
+        if target.same_node(node)
+            && matches!(node.data.borrow().value, NodeValue::List(_))
+            && let Some(at) = css.find("padding-left:")
+        {
+            let end = at + css[at..].find(';').unwrap_or(0);
+            css.replace_range(at..end, &format!("padding-left:{}em", f.padding[3].unwrap_or(frames::PADDING) + 2.0));
+        }
+        let fills = picture && (f.share > 0 || !f.side.is_empty());
+        out.push((target, format!("{LOOK}{}{css}-->", if fills { "!" } else { "" })));
+    }
+    out
+}
+
+/// The annotations a node is, None for anything else
+fn notes(node: &AstNode) -> Option<String> {
+    match &node.data.borrow().value {
+        NodeValue::HtmlBlock(h) => {
+            let mut lines = h.literal.lines().map(str::trim).filter(|l| !l.is_empty()).peekable();
+            lines.peek()?;
+            lines.all(regions::annotation).then(|| h.literal.trim().to_string())
+        }
+        _ => None,
+    }
+}
+
+/// Puts the look of each block in the `style` of its tag, after what it has there (the last one wins)
+fn dressed(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some((before, after)) = rest.split_once(LOOK) {
+        out.push_str(before);
+        let Some((css, body)) = after.split_once("-->") else {
+            break;
+        };
+        let (fills, css) = css.strip_prefix('!').map_or((false, css), |c| (true, c));
+        let Some(end) = body.find('>') else {
+            rest = body;
+            continue;
+        };
+        let (tag, body) = body.split_at(end);
+        match tag.split_once("style=\"") {
+            Some((name, attributes)) => {
+                let (own, others) = attributes.split_once('"').unwrap_or((attributes, ""));
+                let _ = write!(out, "{name}style=\"{own};{css}\"{others}");
+            }
+            None => _ = write!(out, "{tag} style=\"{css}\""),
+        }
+        rest = body;
+        if let Some(i) = rest.find("max-width:100%").filter(|_| fills) {
+            let _ = write!(out, "{}width:100%", &rest[..i]);
+            rest = &rest[i + "max-width:100%".len()..];
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// What stands in the HTML for the bounds of the columns until it is styled (a comment typed in a note is escaped there)
@@ -567,6 +665,38 @@ mod tests {
         absent("<!--fili: hidden words-->a<!--/fili-->\n", &["hidden", "fili"]);
         let (_, text) = both("```\n<!--fili: color=red-->\n```\n");
         assert_eq!(text, "```\n<!--fili: color=red-->\n```\n");
+    }
+
+    #[test]
+    fn the_look_of_the_blocks_goes_in_their_tags() {
+        let (html, text) = both(
+            "<!-- fili: .boxed -->\n# T\n\n<!-- fili: text=center -->\n<!-- fili: x-mine=1 -->\n\npara\n\n<!-- fili: border=thin -->\n| a |\n| - |\n| b |\n\n<!-- fili: fill=yellow -->\n> q\n\n`<!--look:x-->`\n",
+        );
+        assert!(html.contains("<h1 style=\""), "{html}");
+        assert!(html.contains("<p style=\"text-align:center;\">para</p>"), "{html}");
+        assert!(html.contains("<table style=\"border-collapse:collapse;margin:0 0 1em 0;"), "{html}");
+        let quote = html.split("<blockquote style=\"").nth(1).unwrap().split('"').next().unwrap();
+        assert!(quote.contains("color:#555;") && quote.contains("background-color:"), "{html}");
+        assert!(!html.contains("<!--") && !html.contains("x-mine"), "{html}");
+        assert_eq!(text, "# T\n\npara\n\n| a |\n| --- |\n| b |\n\n> q\n\n`<!--look:x-->`\n");
+        absent("<!-- fili: .nothing x-mine=secret -->\nbody\n", &["secret", "nothing"]);
+    }
+
+    #[test]
+    fn the_look_of_a_list_is_that_of_the_list_or_of_an_item() {
+        let (html, _) = both("<!-- fili: fill=red -->\n- a\n- b\n");
+        assert!(html.contains("<ul style=\"") && !html.contains("<li style"), "{html}");
+        assert!(html.contains("padding-left:2.5em;"), "{html}");
+        let (html, _) = both("- a\n<!-- fili: fill=red -->\n- b\n- c\n");
+        assert_eq!(html.matches("<li style=\"").count(), 1, "{html}");
+        assert!(!html.contains("<ul style"), "{html}");
+        // Another list, under the first
+        let (html, _) = both("- a\n\n<!-- fili: fill=red -->\n1. b\n");
+        assert!(html.contains("<ol style=\""), "{html}");
+        // In columns, the mark stays with its block
+        let (html, _) = both("<!-- fili: begin columns=2 -->\n<!-- fili: fill=red -->\na\n<!-- fili: break=column -->\nb\n<!-- fili: end -->\n");
+        assert!(html.contains("<p style=\"") && html.find("<td").unwrap() < html.find("<p style").unwrap(), "{html}");
+        assert_eq!(html.matches("<p style").count(), 1, "{html}");
     }
 
     #[test]

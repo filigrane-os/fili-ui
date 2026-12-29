@@ -797,6 +797,26 @@ Item {
             compare(menu.visible, false);
             compare(menuSpy.count, 1, "Esc chooses nothing");
         }
+        function test_menu_third_level_with_the_keys() {
+            menu.openAt(20, 20, [{ id: "m", label: "More", children: [{ id: "x", label: "X" }, { id: "n", label: "N", children: [{ id: "a", label: "A" }, { separator: true }, { id: "b", label: "B" }] }] }]);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Right);
+            keyClick(Qt.Key_Down);
+            compare(menu.deepOpen, false);
+            keyClick(Qt.Key_Right);
+            compare(menu.deepOpen, true);
+            keyClick(Qt.Key_Left);
+            compare(menu.deepOpen, false);
+            compare(menu.subOpen, true, "Left goes back one level");
+            keyClick(Qt.Key_Right);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Return);
+            compare(menuSpy.signalArguments[0][0], "b");
+            compare(menu.visible, false);
+            menu.openAt(20, 20, [{ id: "z", label: "Z" }]);
+            compare(menu.deepOpen, false, "opened again, no level is left open");
+            keyClick(Qt.Key_Escape);
+        }
         function test_menu_submenu_skips_separators_and_unavailable_entries() {
             menu.openAt(20, 20, [{ id: "m", label: "More", children: [{ id: "x", label: "X" }, { separator: true }, { id: "n", label: "N", enabled: false }, { id: "y", label: "Y" }] }]);
             keyClick(Qt.Key_Down);
