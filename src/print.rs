@@ -139,11 +139,10 @@ pub fn print_html(app_id: &str, title: &str, html: &str) -> io::Result<PathBuf> 
     std::fs::write(&path, html)?;
     let font = dir.join("fili-jost.ttf");
     if !font.exists()
-        && let Some(file) = jost()
-    {
-        let _ = std::fs::remove_file(&font);
-        let _ = std::os::unix::fs::symlink(file, &font);
-    }
+        && let Some(file) = jost() {
+            let _ = std::fs::remove_file(&font);
+            let _ = std::os::unix::fs::symlink(file, &font);
+        }
     spawn(app_id, title, &path, false)?;
     Ok(path)
 }

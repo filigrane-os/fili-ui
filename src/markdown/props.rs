@@ -186,13 +186,7 @@ fn literal(rest: &str, below: &[&str]) -> Option<String> {
     }
     let mut lines: Vec<&str> = below
         .iter()
-        .map(|l| {
-            if l.trim().is_empty() {
-                ""
-            } else {
-                &l[indent..]
-            }
-        })
+        .map(|l| if l.trim().is_empty() { "" } else { &l[indent..] })
         .collect();
     // No line ending at the end: a field has none to show
     while lines.last().is_some_and(|l| l.is_empty()) {
@@ -339,16 +333,14 @@ pub fn edit(text: &str, change: &Edit) -> String {
                 // Several lines: a literal block. Typed as a list: it becomes one
                 p.source = if value.contains('\n') {
                     literal_lines(&p.key, &value)
-                } else if (value.starts_with('[')
-                    && value.ends_with(']')
-                    && !value.starts_with("[["))
+                } else if (value.starts_with('[') && value.ends_with(']') && !value.starts_with("[["))
                     || value == "true"
                     || value == "false"
                 {
-                    vec![format!("{}: {value}", p.key)]
-                } else {
-                    vec![value_line(&p.key, &value)]
-                };
+                        vec![format!("{}: {value}", p.key)]
+                    } else {
+                        vec![value_line(&p.key, &value)]
+                    };
             }
         }
         Edit::Text(i, value) => {
@@ -447,10 +439,7 @@ mod tests {
         );
         assert_eq!(p.len(), 2);
         // Back to one line, and renamed: still read
-        assert_eq!(
-            edit(&t, &Edit::Text(0, "short".into())),
-            "k: short\nnext: x"
-        );
+        assert_eq!(edit(&t, &Edit::Text(0, "short".into())), "k: short\nnext: x");
         let t = edit("k: |-\n  a\n  b", &Edit::Name(0, "note".into()));
         assert_eq!(t, "note: |-\n  a\n  b");
         assert_eq!(read(&t)[0].value, "a\nb");

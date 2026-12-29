@@ -6,15 +6,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn bin() -> Option<PathBuf> {
-    let on_path = std::env::var_os("PATH").and_then(|p| {
-        std::env::split_paths(&p)
-            .map(|d| d.join("fili-share"))
-            .find(|f| f.is_file())
-    });
-    on_path.or_else(|| {
-        Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/bin/fili-share"))
-            .filter(|f| f.is_file())
-    })
+    let on_path =
+        std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("fili-share")).find(|f| f.is_file()));
+    on_path.or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/bin/fili-share")).filter(|f| f.is_file()))
 }
 
 /// `fili-share` is installed: without it an application offers no "Share…"
@@ -24,18 +18,9 @@ pub fn available() -> bool {
 
 /// Output of `fili-share ARGS` (JSON); an empty list when it is missing or fails
 fn run(args: &[&str]) -> String {
-    let Some(bin) = bin() else {
-        return "[]".to_string();
-    };
-    match Command::new(bin)
-        .args(args)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-    {
-        Ok(o) if o.status.success() && !o.stdout.is_empty() => {
-            String::from_utf8_lossy(&o.stdout).trim().to_string()
-        }
+    let Some(bin) = bin() else { return "[]".to_string() };
+    match Command::new(bin).args(args).stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        Ok(o) if o.status.success() && !o.stdout.is_empty() => String::from_utf8_lossy(&o.stdout).trim().to_string(),
         _ => "[]".to_string(),
     }
 }
@@ -75,48 +60,22 @@ const KEPT: Duration = Duration::from_hours(168);
 
 /// A file name out of a title: no separator, no control character, not hidden, 80 characters at most
 fn file_name(title: &str) -> String {
-    let clean: String = title
-        .chars()
-        .map(|c| {
-            if c == '/' || c == '\\' || c.is_control() {
-                ' '
-            } else {
-                c
-            }
-        })
-        .take(80)
-        .collect();
+    let clean: String = title.chars().map(|c| if c == '/' || c == '\\' || c.is_control() { ' ' } else { c }).take(80).collect();
     let clean = clean.trim().trim_start_matches('.').trim();
-    if clean.is_empty() {
-        "shared".to_string()
-    } else {
-        clean.to_string()
-    }
+    if clean.is_empty() { "shared".to_string() } else { clean.to_string() }
 }
 
 fn draft_in(dir: &Path, title: &str, extension: &str, content: &str) -> std::io::Result<PathBuf> {
     let now = SystemTime::now();
     for old in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let age = old
-            .metadata()
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| now.duration_since(t).ok());
+        let age = old.metadata().and_then(|m| m.modified()).ok().and_then(|t| now.duration_since(t).ok());
         if age.is_some_and(|a| a > KEPT) {
             let _ = std::fs::remove_dir_all(old.path());
         }
     }
     // A folder of its own, so that the file keeps its plain name and an earlier draft keeps its content
-    let folder = dir.join(
-        now.duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
-            .to_string(),
-    );
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&folder)?;
+    let folder = dir.join(now.duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos().to_string());
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder)?;
     let file = folder.join(format!("{}.{extension}", file_name(title)));
     std::fs::write(&file, content)?;
     Ok(file)
@@ -129,12 +88,7 @@ pub fn draft(app: &str, title: &str, extension: &str, content: &str) -> std::io:
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
         .ok_or(std::io::ErrorKind::NotFound)?;
-    draft_in(
-        &cache.join("filigrane/share").join(app),
-        title,
-        extension,
-        content,
-    )
+    draft_in(&cache.join("filigrane/share").join(app), title, extension, content)
 }
 
 #[cfg(test)]
@@ -152,9 +106,6 @@ mod tests {
 
     #[test]
     fn one_argument_per_file() {
-        assert_eq!(
-            super::send_args("mail", "-", "Mail", "/a b\n\n/c\n"),
-            ["send-files", "mail", "-", "Mail", "/a b", "/c"]
-        );
+        assert_eq!(super::send_args("mail", "-", "Mail", "/a b\n\n/c\n"), ["send-files", "mail", "-", "Mail", "/a b", "/c"]);
     }
 }

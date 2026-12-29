@@ -4,9 +4,7 @@
 //! ([`byte_at`], [`units_at`]).
 use comrak::nodes::{AstNode, NodeValue};
 use fili_layout::annotation::{SPAN_CLOSE, SPAN_OPEN, parse_items, write_span_open};
-use fili_layout::style::{
-    Origin, find_front_matter, link_target, overlay, read_page, valid_style_name,
-};
+use fili_layout::style::{Origin, find_front_matter, link_target, overlay, read_page, valid_style_name};
 use fili_layout::vocab::is_colour;
 use fili_layout::{Context, Document, Item, Pairs, StyleDef, Styles};
 use serde::{Deserialize, Serialize};
@@ -92,11 +90,7 @@ fn tokens(text: &str) -> Vec<(Range<usize>, Comment)> {
         } else if rest.starts_with(SPAN_CLOSE) {
             out.push((i..i + SPAN_CLOSE.len(), Comment::Close));
             i += SPAN_CLOSE.len();
-        } else if let Some(end) = rest
-            .starts_with(SPAN_OPEN)
-            .then(|| rest.find("-->"))
-            .flatten()
-        {
+        } else if let Some(end) = rest.starts_with(SPAN_OPEN).then(|| rest.find("-->")).flatten() {
             let items = parse_items(&rest[SPAN_OPEN.len()..end], 0).ok();
             out.push((i..i + end + 3, Comment::Open(items)));
             i += end + 3;
@@ -175,11 +169,7 @@ pub fn between(text: &str, range: Range<usize>, change: impl Fn(&str) -> String)
 }
 
 /// `range` with the marks and the comments right around it, those of a span of exactly that text
-pub fn widened(
-    text: &str,
-    range: Range<usize>,
-    marks: impl Fn(Range<usize>) -> Range<usize>,
-) -> Range<usize> {
+pub fn widened(text: &str, range: Range<usize>, marks: impl Fn(Range<usize>) -> Range<usize>) -> Range<usize> {
     let spans = scan(text);
     let mut range = marks(range);
     while let Some(s) = spans.iter().find(|s| s.content(text) == range) {
@@ -271,9 +261,7 @@ impl Look {
     pub fn css(&self, pairs: &Pairs, target: Target) -> String {
         let mut css = String::new();
         for (key, values) in pairs {
-            let Some(value) = values.first() else {
-                continue;
-            };
+            let Some(value) = values.first() else { continue };
             let _ = match key.as_str() {
                 "color" | "fill" => {
                     let fill = key == "fill";
@@ -599,9 +587,7 @@ fn pieces(text: &str, range: &Range<usize>) -> Vec<Range<usize>> {
 }
 
 fn has_key(items: &[Item], key: &str) -> bool {
-    items
-        .iter()
-        .any(|i| matches!(i, Item::Pair { key: k, .. } if k == key))
+    items.iter().any(|i| matches!(i, Item::Pair { key: k, .. } if k == key))
 }
 
 fn without_key(items: &[Item], key: &str) -> Vec<Item> {
@@ -641,10 +627,7 @@ fn inside(items: &[Item], change: Change, look: &Look) -> Vec<Item> {
         }
         Change::Style(name) => {
             let mut left = without_styles(items);
-            for (key, _) in name
-                .map(|n| look.resolve(&[Item::style(n)]))
-                .unwrap_or_default()
-            {
+            for (key, _) in name.map(|n| look.resolve(&[Item::style(n)])).unwrap_or_default() {
                 left = without_key(&left, &key);
             }
             left
@@ -695,11 +678,7 @@ pub fn apply(text: &str, from: usize, to: usize, change: Change, look: &Look) ->
                 }
             }
             if let Some(item) = wrap {
-                let new = format!(
-                    "{}{}{SPAN_CLOSE}",
-                    write_span_open(&[item]),
-                    &text[piece.clone()]
-                );
+                let new = format!("{}{}{SPAN_CLOSE}", write_span_open(&[item]), &text[piece.clone()]);
                 parts.push((piece.clone(), new));
             }
         };
@@ -719,10 +698,7 @@ pub fn apply(text: &str, from: usize, to: usize, change: Change, look: &Look) ->
             Change::Style(None) => {
                 let styled = |s: &&&Span| s.items.iter().any(|i| matches!(i, Item::Style { .. }));
                 if exact.iter().any(|s| styled(&s)) {
-                    put(
-                        None,
-                        exact.iter().map(|s| without_styles(&s.items)).collect(),
-                    );
+                    put(None, exact.iter().map(|s| without_styles(&s.items)).collect());
                 } else if let Some(s) = around.iter().rfind(styled) {
                     parts.extend(with_items(s, &without_styles(&s.items)));
                 }
@@ -805,18 +781,12 @@ pub fn state(text: &str, from: usize, to: usize, look: &Look) -> State {
         .collect();
     let pairs = resolved(look, over.iter().copied());
     let value = |key| value_of(&pairs, key).unwrap_or_default().to_string();
-    let style = over
-        .iter()
-        .flat_map(|i| i.iter())
-        .rev()
-        .find_map(|i| match i {
-            Item::Style { name } => Some(name.clone()),
-            Item::Pair { .. } => None,
-        });
+    let style = over.iter().flat_map(|i| i.iter()).rev().find_map(|i| match i {
+        Item::Style { name } => Some(name.clone()),
+        Item::Pair { .. } => None,
+    });
     let direct = |k: &str| over.iter().any(|items| has_key(items, k));
-    let keys = pairs
-        .iter()
-        .filter(|(k, _)| direct(k) && !k.starts_with("x-"));
+    let keys = pairs.iter().filter(|(k, _)| direct(k) && !k.starts_with("x-"));
     State {
         ok: true,
         color: value("color"),
@@ -872,16 +842,10 @@ pub fn joined(first: &str, second: &str) -> (String, usize) {
     let (mut head, mut tail) = (first, second);
     loop {
         let ends = scan(head);
-        let ends = ends
-            .iter()
-            .find(|s| s.close.as_ref().is_some_and(|c| c.end == head.len()));
+        let ends = ends.iter().find(|s| s.close.as_ref().is_some_and(|c| c.end == head.len()));
         let starts = scan(tail);
-        let (Some(a), Some(b)) = (ends, starts.first()) else {
-            break;
-        };
-        let (Some(close), 0) = (&a.close, b.open.start) else {
-            break;
-        };
+        let (Some(a), Some(b)) = (ends, starts.first()) else { break };
+        let (Some(close), 0) = (&a.close, b.open.start) else { break };
         if head[a.open.clone()] != tail[b.open.clone()] {
             break;
         }
@@ -898,14 +862,8 @@ fn whole_spans(text: &str) -> String {
         .filter_map(|s| Some([s.open, s.close?]))
         .flatten()
         .collect();
-    let alone = tokens(text)
-        .into_iter()
-        .filter(|(r, _)| !paired.contains(r));
-    replace(
-        text,
-        alone.map(|(r, _)| (r, String::new())).collect(),
-        &mut [],
-    )
+    let alone = tokens(text).into_iter().filter(|(r, _)| !paired.contains(r));
+    replace(text, alone.map(|(r, _)| (r, String::new())).collect(), &mut [])
 }
 
 /// `new` is `old` after some typing, a cut or a paste. A comment that lost its other half is put back, half a comment too,
@@ -916,19 +874,14 @@ pub fn mended(old: &str, new: &str) -> Option<(String, usize)> {
         return None;
     }
     let same = |a: &mut dyn Iterator<Item = (char, char)>| -> usize {
-        a.take_while(|(x, y)| x == y)
-            .map(|(x, _)| x.len_utf8())
-            .sum()
+        a.take_while(|(x, y)| x == y).map(|(x, _)| x.len_utf8()).sum()
     };
     let mut start = same(&mut old.chars().zip(new.chars()));
     let tail = same(&mut old[start..].chars().rev().zip(new[start..].chars().rev()));
     let mut end = old.len() - tail;
     let typed = whole_spans(&new[start..new.len() - tail]);
     // Delete before a comment: the cursor passes it, or the key would never reach the text after it
-    let forward = typed.is_empty()
-        && comments(old)
-            .iter()
-            .any(|c| c.start == start && end < c.end);
+    let forward = typed.is_empty() && comments(old).iter().any(|c| c.start == start && end < c.end);
     for c in comments(old) {
         if c.start < end && start < c.end && !(start <= c.start && c.end <= end) {
             start = start.min(c.start);
@@ -977,12 +930,7 @@ pub struct Known {
 
 /// The links to style sheets of a front matter (YAML without its `---`), as names of notes
 pub fn sheet_links(front: &str) -> Vec<String> {
-    read_page(front)
-        .0
-        .styles
-        .iter()
-        .map(|l| link_target(l))
-        .collect()
+    read_page(front).0.styles.iter().map(|l| link_target(l)).collect()
 }
 
 /// The styles of a document: its own, those of its sheets (link, text of the note), the built-in ones
@@ -1080,12 +1028,7 @@ mod tests {
         let text = text.replace('|', "");
         let to = if from > to { from } else { to };
         match apply(&text, from, to, change, &look()) {
-            Some(d) => format!(
-                "{}|{}|{}",
-                &d.text[..d.a],
-                &d.text[d.a..d.b],
-                &d.text[d.b..]
-            ),
+            Some(d) => format!("{}|{}|{}", &d.text[..d.a], &d.text[d.a..d.b], &d.text[d.b..]),
             None => "refused".into(),
         }
     }
@@ -1096,44 +1039,20 @@ mod tests {
     #[test]
     fn a_selection_gets_a_colour() {
         for (text, want) in [
-            (
-                "a |late| pear",
-                "a <!--fili: color=red-->|late|<!--/fili--> pear",
-            ),
+            ("a |late| pear", "a <!--fili: color=red-->|late|<!--/fili--> pear"),
             // Spaces stay out
-            (
-                "a| late |pear",
-                "a <!--fili: color=red-->|late|<!--/fili--> pear",
-            ),
+            ("a| late |pear", "a <!--fili: color=red-->|late|<!--/fili--> pear"),
             ("|été| là", "<!--fili: color=red-->|été|<!--/fili--> là"),
             // The colour it had is replaced, with or without the comments in the selection
-            (
-                "a <!--fili: color=blue-->|late|<!--/fili-->",
-                "a <!--fili: color=red-->|late|<!--/fili-->",
-            ),
-            (
-                "a |<!--fili: color=blue-->late<!--/fili-->|",
-                "a <!--fili: color=red-->|late|<!--/fili-->",
-            ),
+            ("a <!--fili: color=blue-->|late|<!--/fili-->", "a <!--fili: color=red-->|late|<!--/fili-->"),
+            ("a |<!--fili: color=blue-->late<!--/fili-->|", "a <!--fili: color=red-->|late|<!--/fili-->"),
             // A background keeps its place
-            (
-                "<!--fili: fill=blue-->|late|<!--/fili-->",
-                "<!--fili: fill=blue color=red-->|late|<!--/fili-->",
-            ),
+            ("<!--fili: fill=blue-->|late|<!--/fili-->", "<!--fili: fill=blue color=red-->|late|<!--/fili-->"),
             // Part of a coloured text, and more than it
-            (
-                "<!--fili: color=blue-->a |late| b<!--/fili-->",
-                "<!--fili: color=blue-->a <!--fili: color=red-->|late|<!--/fili--> b<!--/fili-->",
-            ),
-            (
-                "|a <!--fili: color=blue-->late<!--/fili--> b|",
-                "<!--fili: color=red-->|a late b|<!--/fili-->",
-            ),
+            ("<!--fili: color=blue-->a |late| b<!--/fili-->", "<!--fili: color=blue-->a <!--fili: color=red-->|late|<!--/fili--> b<!--/fili-->"),
+            ("|a <!--fili: color=blue-->late<!--/fili--> b|", "<!--fili: color=red-->|a late b|<!--/fili-->"),
             // Already so
-            (
-                "<!--fili: color=red-->a |late| b<!--/fili-->",
-                "<!--fili: color=red-->a |late| b<!--/fili-->",
-            ),
+            ("<!--fili: color=red-->a |late| b<!--/fili-->", "<!--fili: color=red-->a |late| b<!--/fili-->"),
         ] {
             assert_eq!(red(text), want, "{text}");
         }
@@ -1149,10 +1068,7 @@ mod tests {
             red("<!--fili: color=blue-->late |pear<!--/fili--> tree| x"),
             "<!--fili: color=blue-->late <!--fili: color=red-->|pear<!--/fili--><!--/fili--> <!--fili: color=red-->tree|<!--/fili--> x"
         );
-        assert_eq!(
-            red("|**bold**|"),
-            "<!--fili: color=red-->|**bold**|<!--/fili-->"
-        );
+        assert_eq!(red("|**bold**|"), "<!--fili: color=red-->|**bold**|<!--/fili-->");
         assert_eq!(red("a `co|de|` b"), "refused");
         assert_eq!(red("a [x](http://e|xam|ple.org)"), "refused");
     }
@@ -1160,10 +1076,7 @@ mod tests {
     #[test]
     fn a_colour_goes() {
         let none = Change::Key("color", None);
-        assert_eq!(
-            on("a <!--fili: color=red-->|late|<!--/fili--> b", none),
-            "a |late| b"
-        );
+        assert_eq!(on("a <!--fili: color=red-->|late|<!--/fili--> b", none), "a |late| b");
         assert_eq!(
             on("<!--fili: fill=blue color=red-->|late|<!--/fili-->", none),
             "<!--fili: fill=blue-->|late|<!--/fili-->"
@@ -1179,10 +1092,7 @@ mod tests {
         );
         assert_eq!(on("a |late| b", none), "a |late| b");
         // The cursor alone means the span it is in
-        assert_eq!(
-            on("a <!--fili: color=red-->la||te<!--/fili--> b", none),
-            "a |late| b"
-        );
+        assert_eq!(on("a <!--fili: color=red-->la||te<!--/fili--> b", none), "a |late| b");
     }
 
     #[test]
@@ -1190,21 +1100,12 @@ mod tests {
         let late = Change::Style(Some("late"));
         assert_eq!(on("a |b|", late), "a <!--fili: .late-->|b|<!--/fili-->");
         assert_eq!(
-            on(
-                "<!--fili: .important fill=blue color=blue-->|b|<!--/fili-->",
-                late
-            ),
+            on("<!--fili: .important fill=blue color=blue-->|b|<!--/fili-->", late),
             "<!--fili: .late fill=blue-->|b|<!--/fili-->"
         );
-        assert_eq!(
-            on("<!--fili: .late-->a |b|<!--/fili-->", Change::Style(None)),
-            "a |b|"
-        );
+        assert_eq!(on("<!--fili: .late-->a |b|<!--/fili-->", Change::Style(None)), "a |b|");
         let s = state("<!--fili: .late fill=blue-->b<!--/fili-->", 28, 29, &look());
-        assert_eq!(
-            (s.color.as_str(), s.fill.as_str(), s.style.as_str()),
-            ("red", "blue", "late")
-        );
+        assert_eq!((s.color.as_str(), s.fill.as_str(), s.style.as_str()), ("red", "blue", "late"));
         assert_eq!(s.keys, vec![("fill".to_string(), vec!["blue".to_string()])]);
         assert!(!state("`code`", 2, 3, &look()).ok);
     }
@@ -1214,10 +1115,7 @@ mod tests {
         let text = "<!--fili: color=red-->a <!--fili: .late-->b<!--/fili--><!--/fili-->";
         assert_eq!(cleared(text, 0, text.len(), &look()).text, "a b");
         let d = cleared("<!--fili: color=red-->a b<!--/fili-->", 24, 25, &look());
-        assert_eq!(
-            d.text,
-            "<!--fili: color=red-->a <!--fili: color=none-->b<!--/fili--><!--/fili-->"
-        );
+        assert_eq!(d.text, "<!--fili: color=red-->a <!--fili: color=none-->b<!--/fili--><!--/fili-->");
     }
 
     #[test]
@@ -1226,10 +1124,7 @@ mod tests {
         let two = |at: &str| cut(t, t.find(at).unwrap());
         assert_eq!(
             two(" pear"),
-            (
-                "a <!--fili: color=red-->late<!--/fili-->".into(),
-                "<!--fili: color=red--> pear<!--/fili--> b".into()
-            )
+            ("a <!--fili: color=red-->late<!--/fili-->".into(), "<!--fili: color=red--> pear<!--/fili--> b".into())
         );
         for at in 0..=t.len() {
             let (a, b) = cut(t, at);
@@ -1237,20 +1132,8 @@ mod tests {
         }
         assert_eq!(joined("a<!--fili: color=red-->b<!--/fili-->", "c").1, 36);
         // At its ends, no empty span
-        assert_eq!(
-            two("<!--/fili"),
-            (
-                "a <!--fili: color=red-->late pear<!--/fili-->".into(),
-                " b".into()
-            )
-        );
-        assert_eq!(
-            two("late"),
-            (
-                "a ".into(),
-                "<!--fili: color=red-->late pear<!--/fili--> b".into()
-            )
-        );
+        assert_eq!(two("<!--/fili"), ("a <!--fili: color=red-->late pear<!--/fili-->".into(), " b".into()));
+        assert_eq!(two("late"), ("a ".into(), "<!--fili: color=red-->late pear<!--/fili--> b".into()));
         let end = "<!--fili: color=red-->late<!--/fili-->";
         assert_eq!(cut(end, end.len()), (end.into(), String::new()));
     }
@@ -1268,28 +1151,17 @@ mod tests {
             Some(("a <!--fili: color=red-->late x<!--/fili-->ee".into(), 30))
         );
         // The last character of a comment deleted
-        assert_eq!(
-            mended(old, &old.replace("fili--> tree", "fili-- tree"))
-                .unwrap()
-                .0,
-            old
-        );
+        assert_eq!(mended(old, &old.replace("fili--> tree", "fili-- tree")).unwrap().0, old);
         // The start of the span deleted with the text before it
         assert_eq!(
             mended(old, " pear<!--/fili--> tree").unwrap().0,
             "<!--fili: color=red--> pear<!--/fili--> tree"
         );
         // Delete in front of it: the cursor goes in
-        assert_eq!(
-            mended(old, &old.replace("<!--fili:", "!--fili:")),
-            Some((old.into(), 24))
-        );
+        assert_eq!(mended(old, &old.replace("<!--fili:", "!--fili:")), Some((old.into(), 24)));
         // A pasted text brings no half span
         let new = old.replace("late", "a<!--/fili--> b<!--fili: .x-->c<!--/fili-->");
-        assert_eq!(
-            mended(old, &new).unwrap().0,
-            old.replace("late", "a b<!--fili: .x-->c<!--/fili-->")
-        );
+        assert_eq!(mended(old, &new).unwrap().0, old.replace("late", "a b<!--fili: .x-->c<!--/fili-->"));
         assert_eq!(mended("a", "a b<!--/fili-->"), Some(("a b".into(), 3)));
         // All its text deleted
         let new = "a <!--fili: color=red--><!--/fili--> tree";
@@ -1304,26 +1176,11 @@ mod tests {
         let list = known(front, &[("Styles".into(), sheet.into())]);
         let idea = list.iter().find(|s| s.name == "idea").unwrap();
         assert_eq!(idea.origin, "sheet");
-        assert!(
-            list.iter()
-                .find(|s| s.name == "quiet")
-                .unwrap()
-                .text
-                .is_empty()
-        );
+        assert!(list.iter().find(|s| s.name == "quiet").unwrap().text.is_empty());
 
-        let made = defined(
-            front,
-            "late",
-            "important",
-            vec![("fill".into(), vec!["red".into()])],
-        )
-        .unwrap();
+        let made = defined(front, "late", "important", vec![("fill".into(), vec!["red".into()])]).unwrap();
         assert!(made.starts_with("title: x\n"), "{made}");
-        let late = known(&made, &[])
-            .into_iter()
-            .find(|s| s.name == "late")
-            .unwrap();
+        let late = known(&made, &[]).into_iter().find(|s| s.name == "late").unwrap();
         assert_eq!(late.text.len(), 3, "{late:?}");
         let alone = defined("", "late", "", vec![("color".into(), vec!["red".into()])]).unwrap();
         assert!(alone.starts_with("fili:"), "{alone}");
@@ -1347,10 +1204,7 @@ mod tests {
 
     #[test]
     fn comments_leave_plain_text() {
-        assert_eq!(
-            stripped("a <!--fili: .late-->b<!--/fili--> `<!--/fili-->`"),
-            "a b `<!--/fili-->`"
-        );
+        assert_eq!(stripped("a <!--fili: .late-->b<!--/fili--> `<!--/fili-->`"), "a b `<!--/fili-->`");
         // One line of several: the other half is elsewhere
         assert_eq!(stripped("late<!--/fili--> b"), "late b");
     }
