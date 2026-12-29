@@ -129,6 +129,13 @@ Item {
     FiliAboutCard { id: aboutCard; appName: "App"; rows: [["Version", "1"]] }
     FiliShortcutsCard { id: shortcutsCard; groups: [{ title: "G", rows: [["Ctrl+X", "Cut"], ["Space", "A long description that does not fit on one line of the card and must wrap instead of being cut short with an ellipsis at its end, whatever the width"]] }] }
     FiliMenu { id: menu }
+    Component {
+        id: narrowMenu
+        Item {
+            readonly property alias menu: inner
+            FiliMenu { id: inner }
+        }
+    }
     FiliValueField { id: valueCard; placeholder: "Name"; action: "Add"; check: v => /^[a-z]/.test(v) ? "" : "Start with a letter" }
     SignalSpy { id: valueSpy; target: valueCard; signalName: "accepted" }
     SignalSpy { id: valueClosed; target: valueCard; signalName: "closed" }
@@ -816,6 +823,61 @@ Item {
             menu.openAt(20, 20, [{ id: "z", label: "Z" }]);
             compare(menu.deepOpen, false, "opened again, no level is left open");
             keyClick(Qt.Key_Escape);
+        }
+        function test_menu_without_room_beside_it() {
+            const list = [{ id: "m", label: "More", children: [{ id: "x", label: "X" }, { id: "n", label: "N", children: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }] }, { id: "z", label: "Z" }];
+            const box = createTemporaryObject(narrowMenu, root, { width: 300, height: 400 });
+            box.menu.open(150, 20, list);
+            const panels = box.menu.children.filter(c => c.back !== undefined);
+            waitForItemPolished(panels[0].children.find(c => c.contentY !== undefined).contentItem.children[0]);
+            mouseClick(panels[0], 30, 14);
+            compare(panels.length, 3);
+            compare(panels.map(p => p.visible), [false, true, false], "the submenu takes the place of the menu");
+            compare(panels[1].back, "More");
+            verify(panels[1].x >= 0 && panels[1].x + panels[1].width <= 300);
+            waitForItemPolished(panels[1].children.find(c => c.contentY !== undefined).contentItem.children[0]);
+            mouseClick(panels[1], 30, 24 + 24 + 14);
+            compare(panels.map(p => p.visible), [false, false, true]);
+            compare(panels[2].back, "N");
+            waitForItemPolished(panels[2].children.find(c => c.contentY !== undefined).contentItem.children[0]);
+            mouseClick(panels[2], 30, 14);
+            compare(panels.map(p => p.visible), [false, true, false], "the first row goes back");
+            waitForItemPolished(panels[1].children.find(c => c.contentY !== undefined).contentItem.children[0]);
+            mouseClick(panels[1], 30, 14);
+            compare(panels.map(p => p.visible), [true, false, false]);
+            compare(box.menu.visible, true);
+            // Room on one side: next to each other, never one over the other
+            box.width = 500;
+            box.menu.open(270, 20, list);
+            waitForItemPolished(panels[0].children.find(c => c.contentY !== undefined).contentItem.children[0]);
+            mouseClick(panels[0], 30, 14);
+            compare(panels.map(p => p.visible), [true, true, false]);
+            verify(panels[1].x + panels[1].width <= panels[0].x + 2);
+            box.menu.close();
+        }
+        function test_menu_taller_than_the_window_scrolls() {
+            const box = createTemporaryObject(narrowMenu, root, { width: 300, height: 120 });
+            const list = Array.from({ length: 12 }, (x, i) => ({ id: "e" + i, label: "Entry " + i }));
+            box.menu.open(10, 60, list);
+            const panel = box.menu.children.find(c => c.back !== undefined);
+            verify(panel.y >= 0 && panel.y + panel.height <= 120);
+            const flick = panel.children.find(c => c.contentY !== undefined);
+            waitForItemPolished(flick.contentItem.children[0]);
+            keyClick(Qt.Key_Up);
+            verify(flick.contentY > 0, "the entry reached with the keys is in sight");
+            box.menu.close();
+        }
+        function test_menu_over_the_whole_window() {
+            const box = createTemporaryObject(narrowMenu, root, { x: 60, y: 40, width: 100, height: 100 });
+            box.menu.overWindow = true;
+            box.menu.open(10, 10, [{ id: "z", label: "Z" }]);
+            const panel = box.menu.children.find(c => c.back !== undefined);
+            verify(box.menu.width > 100, "not held in the item it was declared in");
+            const at = panel.mapToItem(box, 0, 0);
+            compare(at.x, 10);
+            compare(at.y, 10);
+            box.visible = false;
+            compare(box.menu.visible, false, "gone with its page");
         }
         function test_menu_submenu_skips_separators_and_unavailable_entries() {
             menu.openAt(20, 20, [{ id: "m", label: "More", children: [{ id: "x", label: "X" }, { separator: true }, { id: "n", label: "N", enabled: false }, { id: "y", label: "Y" }] }]);

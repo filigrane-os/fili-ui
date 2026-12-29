@@ -1,6 +1,8 @@
 // Context menu (right click or Menu key): list with radius 6, rows of 24, hover surfaceHover, disabled entry in
 // muted, separators, shortcut on the right. An entry can carry a submenu (children) that opens on the right, and an entry
 // of that submenu one more. Arrows up/down and Enter, right opens the submenu, left closes it, Esc or a click elsewhere closes.
+// Without room for a submenu on either side, it takes the place of its parent, under a row that goes back; it then opens on a
+// click, not under the pointer. A menu taller than the window scrolls.
 // items: [{ id, label, iconName, hint, enabled, separator, checked, danger, children: [{ id, label }] }]; if one entry carries
 // "checked", every row gets a gutter on the left for the check mark; likewise one for the icons if an entry has "iconName"
 import QtQuick
@@ -16,6 +18,13 @@ Item {
     property bool deepOpen: false
     readonly property var subItems: subOpen && current >= 0 && current < items.length ? items[current].children || [] : []
     readonly property var deepItems: deepOpen && subCurrent >= 0 && subCurrent < subItems.length ? subItems[subCurrent].children || [] : []
+    // Drawn over the whole window rather than in its parent only; open() still takes a point of the parent it was declared in
+    property bool overWindow: false
+    property Item home: null
+    Component.onCompleted: home = parent
+    // Its page was hidden: a menu over the window would stay behind
+    readonly property bool homeShown: home === null || home.visible
+    onHomeShownChanged: if (!homeShown) close()
     signal activated(string id)
     visible: false
     anchors.fill: parent
@@ -32,10 +41,17 @@ Item {
         deepOpen = false;
         subOpen = false;
         items = list;
+        if (overWindow && home && home.Window.window) {
+            parent = home.Window.window.contentItem;
+            const at = home.mapToItem(parent, x, y);
+            x = at.x;
+            y = at.y;
+        }
         panel.x = Math.max(FiliTheme.space1, Math.min(x, menu.width - panel.width - FiliTheme.space1));
         // Height known in advance (the Repeater has not created its rows yet); too low: the menu opens upwards
         const h = list.reduce((a, i) => a + (i.separator ? 9 : menu.itemHeight), 0) + 2 * FiliTheme.space1;
-        panel.y = Math.max(FiliTheme.space1, y + h > menu.height ? y - h : y);
+        // No room above either: as low as it fits
+        panel.y = Math.max(FiliTheme.space1, y + h <= menu.height ? y : y - h >= FiliTheme.space1 ? y - h : menu.height - h - FiliTheme.space1);
         visible = true;
         forceActiveFocus();
     }
@@ -83,10 +99,20 @@ Item {
     function offset(list, i) {
         return list.slice(0, Math.max(0, i)).reduce((a, x) => a + (x.separator ? 9 : itemHeight), 0);
     }
-    // On the right of the panel `of`; against the right edge of the window, on its left (never over it: the pointer could not
-    // reach the other entries)
-    function beside(of, width) {
-        return of.x + of.width - 2 + width <= menu.width - FiliTheme.space1 ? of.x + of.width - 2 : Math.max(FiliTheme.space1, of.x - width + 2);
+    function fitsRight(of, width) { return of.x + of.width - 2 + width <= menu.width - FiliTheme.space1; }
+    function fitsLeft(of, width) { return of.x - width + 2 >= FiliTheme.space1; }
+    // Whether a submenu can stand next to the panel `of`
+    function room(of, list) {
+        const w = of.widthFor(list);
+        return fitsRight(of, w) || fitsLeft(of, w);
+    }
+    // On the right of the panel `of`, else on its left (`left`: the left first, away from the menu the panel came from).
+    // No room at all: in its place
+    function beside(of, width, left) {
+        const right = of.x + of.width - 2;
+        if (fitsLeft(of, width) && (left || !fitsRight(of, width)))
+            return of.x - width + 2;
+        return fitsRight(of, width) ? right : Math.max(FiliTheme.space1, Math.min(of.x, menu.width - width - FiliTheme.space1));
     }
 
     Keys.onPressed: e => {
@@ -126,6 +152,10 @@ Item {
         id: p
         property var model: []
         property int cur: -1
+        // In the place of its parent: the label of the entry it came from, on a row that goes back
+        property string back: ""
+        readonly property int backHeight: back !== "" ? menu.itemHeight : 0
+        signal wentBack()
         signal hovered(int index)
         signal chosen(int index)
         // Wide enough for the longest label (and its shortcut), never narrower than menuWidth, never wider than 420
@@ -140,22 +170,57 @@ Item {
                 w = Math.max(w, fm.advanceWidth(i.label || "") + hint);
             }
             // Margins of the row, gutter of the check marks, space before the hint
-            return Math.ceil(w) + 2 * FiliTheme.space2 + (gutter ? 18 : 0) + (icons ? menu.iconGutter : 0) + 2 * FiliTheme.space1 + (w > 0 ? FiliTheme.space2 : 0);
+            return Math.ceil(w) + 2 * FiliTheme.space2 + (hasGutter(items) ? 18 : 0) + (hasIcons(items) ? menu.iconGutter : 0) + 2 * FiliTheme.space1 + (w > 0 ? FiliTheme.space2 : 0);
         }
-        width: Math.min(420, Math.max(menu.menuWidth, fit(model)))
-        height: col.height + 2 * FiliTheme.space1
+        function hasGutter(items) { return items.some(i => i.checked !== undefined); }
+        function hasIcons(items) { return items.some(i => !!i.iconName || !!i.swatch); }
+        function widthFor(items) { return Math.min(420, Math.max(menu.menuWidth, fit(items))); }
+        width: widthFor(model)
+        height: Math.min(col.height + backHeight + 2 * FiliTheme.space1, Math.max(3 * menu.itemHeight, menu.height - 2 * FiliTheme.space1))
         radius: FiliTheme.radiusControl + 2
         color: FiliTheme.surface
         border.width: FiliTheme.borderWidth
         border.color: FiliTheme.border
         // Gutter of the check marks (columns shown...)
-        readonly property bool gutter: model.some(i => i.checked !== undefined)
-        readonly property bool icons: model.some(i => !!i.iconName || !!i.swatch)
-        Column {
-            id: col
+        readonly property bool gutter: hasGutter(model)
+        readonly property bool icons: hasIcons(model)
+        onCurChanged: {
+            if (cur < 0)
+                return;
+            const top = menu.offset(model, cur);
+            flick.contentY = Math.max(0, Math.min(top, Math.max(flick.contentY, top + menu.itemHeight - flick.height)));
+        }
+        Rectangle {
+            visible: p.back !== ""
             x: FiliTheme.space1
             y: FiliTheme.space1
             width: parent.width - 2 * FiliTheme.space1
+            height: menu.itemHeight
+            radius: FiliTheme.radiusControl
+            color: backArea.containsMouse ? FiliTheme.surfaceHover : "transparent"
+            Text {
+                anchors { left: parent.left; leftMargin: FiliTheme.space2; right: parent.right; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
+                text: "‹  " + p.back
+                elide: Text.ElideRight
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.size
+                color: FiliTheme.muted
+            }
+            MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; onClicked: p.wentBack() }
+        }
+        Flickable {
+          id: flick
+          x: FiliTheme.space1
+          y: FiliTheme.space1 + p.backHeight
+          width: parent.width - 2 * FiliTheme.space1
+          height: parent.height - p.backHeight - 2 * FiliTheme.space1
+          contentHeight: col.height
+          clip: contentHeight > height
+          interactive: contentHeight > height
+          boundsBehavior: Flickable.StopAtBounds
+          Column {
+            id: col
+            width: flick.width
             Repeater {
                 model: p.model
                 delegate: Item {
@@ -227,11 +292,13 @@ Item {
                     }
                 }
             }
+          }
         }
     }
 
     Panel {
         id: panel
+        visible: !sub.over
         model: menu.items
         cur: menu.current
         onHovered: i => {
@@ -241,33 +308,40 @@ Item {
             menu.subOpen = false;
             menu.subCurrent = -1;
             menu.current = i;
-            menu.subOpen = !!menu.items[i].children;
+            menu.subOpen = !!menu.items[i].children && menu.room(panel, menu.items[i].children);
         }
-        onChosen: i => menu.pick(menu.items[i], 0)
+        onChosen: i => { menu.current = i; menu.pick(menu.items[i], 0); }
     }
     Panel {
         id: sub
-        visible: menu.subOpen && menu.current >= 0
+        // In the place of the menu, for want of room beside it
+        readonly property bool over: menu.subOpen && menu.current >= 0 && !menu.fitsRight(panel, width) && !menu.fitsLeft(panel, width)
+        back: over ? menu.items[menu.current].label || "" : ""
+        onWentBack: menu.subOpen = false
+        visible: menu.subOpen && menu.current >= 0 && !deep.over
         // The entry under the pointer may have no children (current changes before subOpen): an empty list then
         model: menu.subItems
         cur: menu.subCurrent
-        x: menu.beside(panel, width)
-        y: Math.max(FiliTheme.space1, Math.min(panel.y + FiliTheme.space1 + menu.offset(menu.items, menu.current), menu.height - height - FiliTheme.space1))
+        x: menu.beside(panel, width, false)
+        y: Math.max(FiliTheme.space1, Math.min(over ? panel.y : panel.y + FiliTheme.space1 + menu.offset(menu.items, menu.current), menu.height - height - FiliTheme.space1))
         onHovered: i => {
             menu.deepOpen = false;
             menu.deepCurrent = -1;
             menu.subCurrent = i;
-            menu.deepOpen = model[i].enabled !== false && !!model[i].children;
+            menu.deepOpen = model[i].enabled !== false && !!model[i].children && menu.room(sub, model[i].children);
         }
-        onChosen: i => menu.pick(model[i], 1)
+        onChosen: i => { menu.subCurrent = i; menu.pick(model[i], 1); }
     }
     Panel {
         id: deep
+        readonly property bool over: menu.deepOpen && menu.subOpen && menu.subCurrent >= 0 && !menu.fitsRight(sub, width) && !menu.fitsLeft(sub, width)
+        back: over ? menu.subItems[menu.subCurrent].label || "" : ""
+        onWentBack: menu.deepOpen = false
         visible: menu.deepOpen && menu.subOpen
         model: menu.deepItems
         cur: menu.deepCurrent
-        x: menu.beside(sub, width)
-        y: Math.max(FiliTheme.space1, Math.min(sub.y + FiliTheme.space1 + menu.offset(menu.subItems, menu.subCurrent), menu.height - height - FiliTheme.space1))
+        x: menu.beside(sub, width, !sub.over && sub.x < panel.x)
+        y: Math.max(FiliTheme.space1, Math.min(over ? sub.y : sub.y + sub.backHeight + FiliTheme.space1 + menu.offset(menu.subItems, menu.subCurrent), menu.height - height - FiliTheme.space1))
         onHovered: i => menu.deepCurrent = i
         onChosen: i => menu.pick(model[i], 2)
     }

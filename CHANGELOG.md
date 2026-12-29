@@ -8,7 +8,9 @@
   changes. `openLookMenu("layout")` opens the menu from the host. HTML export and printing show them.
 - Breaking: `doc::Block` has the annotations of a block in `above` (tables keep theirs in `text`); `insert::placed` is
   gone, `fili_ui::markdown::frames` reads and writes them. A float is written `width=40% float=right`.
-- `FiliMenu`: a submenu may have submenus of its own.
+- `FiliMenu`: a submenu may have submenus of its own. Without room beside its menu it takes its place, under a row that goes
+  back; a menu taller than the window scrolls. `overWindow` draws it over the whole window rather than in its parent: the
+  menus of `FiliBlockEditor` do.
 
 ## 0.45.0
 

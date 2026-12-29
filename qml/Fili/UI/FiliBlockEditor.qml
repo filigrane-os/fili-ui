@@ -1587,6 +1587,7 @@ FocusScope {
     // The people of a field of type person, when there are several: the one chosen is opened in the address book
     FiliMenu {
         id: peopleMenu
+        overWindow: true
         onActivated: uid => ed.contactOpened(uid)
     }
     function openPeople(people, at) {
@@ -1617,6 +1618,7 @@ FocusScope {
 
     FiliMenu {
         id: contextMenu
+        overWindow: true
         onActivated: id => id.startsWith("type:") ? ed.setPropertyType(id.slice(5)) : ed.runContext(id)
         // Closed: the keyboard goes back where it was, after the command chosen (if any) has run
         onVisibleChanged: if (!visible) Qt.callLater(ed.menuClosed)
@@ -2134,6 +2136,7 @@ FocusScope {
     readonly property bool tableMenuOpen: tableRun !== null
     FiliMenu {
         id: tableMenu
+        overWindow: true
         onActivated: id => { const f = ed.tableRun; ed.tableRun = null; if (f) f(id); }
     }
     function openTableMenu(at, entries, run) {
