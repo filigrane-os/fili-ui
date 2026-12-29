@@ -1,6 +1,6 @@
 // The bar over a selection of text in FiliBlockEditor: the kind of the block (turn into another), the marks of
-// Markdown, links, case, clear formatting and the rest of the commands. It never takes the keyboard: the selection
-// stays under it. Only what Markdown can write is offered (no underline, no subscript).
+// Markdown, colours and styles (Fili Layout), links, case, clear formatting and the rest of the commands. It never takes the keyboard: the selection
+// stays under it. Only what a Markdown file can hold is offered (no underline, no subscript).
 import QtQuick
 
 Rectangle {
@@ -20,6 +20,8 @@ Rectangle {
         { id: "mark:~~", text: "S", tip: FiliHost.tr("Strikethrough"), strike: true },
         { id: "mark:==", text: "A", tip: FiliHost.tr("Highlight"), highlight: true },
         { id: "mark:`", text: "<>", tip: FiliHost.tr("Inline Code"), hint: "Ctrl+E", mono: true },
+        { id: "colour", icon: "palette", tip: FiliHost.tr("Text Colour") },
+        { id: "style", icon: "type", tip: FiliHost.tr("Style") },
         { separator: true },
         { id: "link", icon: "link", tip: FiliHost.tr("Add Link") },
         { id: "note-link", text: "[[ ]]", tip: FiliHost.tr("Link to a Note"), mono: true },
@@ -105,7 +107,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         name: cell.modelData.icon || ""
                         size: 16
-                        color: FiliTheme.text
+                        color: cell.on ? FiliTheme.accentColor : FiliTheme.text
                     }
                     FiliIcon {
                         visible: cell.modelData.chevron === true

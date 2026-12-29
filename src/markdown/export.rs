@@ -1,6 +1,8 @@
 //! Markdown to what leaves the machine: HTML with its styles in the tags (a mail), and clean Markdown as the plain text
 //! version. What belongs to the user's notes never goes out: front matter, `%% comments %%`, HTML comments, local paths,
 //! the address behind a mention. Local images become attachments (`cid:`), which the host must show before sending.
+use super::regions::{self, Mark, Reader};
+use super::spans::{self, Target};
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, format_commonmark, format_html, parse_document};
 use serde::Serialize;
@@ -26,25 +28,117 @@ pub struct Attachment {
 
 /// `base`: the folder relative image paths start from; without it they are left out.
 pub fn export(markdown: &str, base: Option<&Path>) -> Export {
-    let source = obsidian(markdown);
+    let source = spans::guarded(&obsidian(markdown));
+    // The style sheets are notes beside this one
+    let look = spans::look_of(markdown, &|link| {
+        std::fs::read_to_string(base?.join(format!("{link}.md"))).ok()
+    });
     let options = options();
     let mut attachments = Vec::new();
 
     let arena = Arena::new();
     let root = parse_document(&arena, &source, &options);
+    let bounds = columns(root);
     clean(root, base, &mut attachments);
+    let coloured = spans::undress(root, &look, Target::Web);
     let mut text = String::new();
     // Writing to a String does not fail
     let _ = format_commonmark(root, &options, &mut text);
-    let text = unescape(&text);
+    let text = unescape(&text).replace(spans::GUARD, "");
+    spans::wrap(&arena, coloured);
+    for (before, place) in bounds {
+        let raw = arena.alloc(AstNode::from(NodeValue::Raw(place)));
+        match before {
+            Some(node) => node.insert_before(raw),
+            None => root.append(raw),
+        }
+    }
     let mut html = String::new();
     let _ = format_html(root, &options, &mut html);
 
     Export {
-        html: styled(&html),
+        html: side_by_side(&styled(&html.replace(spans::GUARD, ""))),
         text,
         attachments,
     }
+}
+
+/// What stands in the HTML for the bounds of the columns until it is styled (a comment typed in a note is escaped there)
+const COLUMNS: [&str; 3] = ["<!--columns:begin-->", "<!--columns:next-->", "<!--columns:end-->"];
+
+/// The bounds of the columns, each with the block it comes before (None: the end). An empty column gets its own too
+fn columns<'a>(root: &'a AstNode<'a>) -> Vec<(Option<&'a AstNode<'a>>, String)> {
+    let mut reader = Reader::default();
+    let mut out: Vec<(Option<&'a AstNode<'a>>, String)> = Vec::new();
+    // Columns asked for, and the one being filled
+    let (mut most, mut at) = (0, 0);
+    let mut waiting = String::new();
+    for node in root.children() {
+        let html = match &node.data.borrow().value {
+            NodeValue::HtmlBlock(h) => Some(h.literal.trim().to_string()),
+            _ => None,
+        };
+        let Some(html) = html else {
+            if !waiting.is_empty() {
+                out.push((Some(node), std::mem::take(&mut waiting)));
+            }
+            continue;
+        };
+        let Some(mark) = reader.read(&html) else {
+            continue;
+        };
+        match mark {
+            Mark::Begin(keys) => {
+                (most, at) = (regions::columns(&keys), 1);
+                waiting.push_str(COLUMNS[0]);
+            }
+            Mark::Break if at < most => {
+                at += 1;
+                waiting.push_str(COLUMNS[1]);
+            }
+            Mark::Break => {}
+            Mark::End => {
+                waiting.push_str(&COLUMNS[1].repeat((most - at) as usize));
+                waiting.push_str(COLUMNS[2]);
+            }
+        }
+    }
+    if reader.inside() {
+        waiting.push_str(&COLUMNS[1].repeat((most - at) as usize));
+        waiting.push_str(COLUMNS[2]);
+    }
+    if !waiting.is_empty() {
+        out.push((None, waiting));
+    }
+    out
+}
+
+/// The columns as a table of one row: what every mail reader and the printing engine place side by side
+fn side_by_side(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(a) = rest.find(COLUMNS[0]) {
+        let body = &rest[a + COLUMNS[0].len()..];
+        let Some(end) = body.find(COLUMNS[2]) else {
+            break;
+        };
+        let cells: Vec<&str> = body[..end].split(COLUMNS[1]).collect();
+        let width = 100 / cells.len();
+        out.push_str(&rest[..a]);
+        out.push_str("<table class=\"fili-columns\" style=\"border-collapse:collapse;width:100%;margin:0\"><tr>\n");
+        for (k, cell) in cells.iter().enumerate() {
+            let gap = if k + 1 < cells.len() { 24 } else { 0 };
+            // Writing to a String does not fail
+            let _ = writeln!(
+                out,
+                "<td style=\"border:none;vertical-align:top;width:{width}%;padding:0 {gap}px 0 0\">{cell}</td>"
+            );
+        }
+        out.push_str("</tr></table>\n");
+        rest = &body[end + COLUMNS[2].len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A note as a page to print ([`crate::print::page`]): `title` on top (when given), the same clean content as [`export`]
@@ -346,7 +440,8 @@ fn clean<'a>(root: &'a AstNode<'a>, base: Option<&Path>, attachments: &mut Vec<A
         let change = match &node.data.borrow().value {
             NodeValue::FrontMatter(_) => Change::Drop,
             NodeValue::HtmlBlock(h) if h.literal.trim_start().starts_with("<!--") => Change::Drop,
-            NodeValue::HtmlInline(h) if h.starts_with("<!--") => Change::Drop,
+            // Those of coloured text go after: `spans::undress`
+            NodeValue::HtmlInline(h) if h.starts_with("<!--") && !spans::any(h) => Change::Drop,
             NodeValue::WikiLink(w) => {
                 if node.first_child().is_some() && plain(node) != w.url {
                     Change::Unwrap
@@ -459,6 +554,34 @@ mod tests {
                 "{s:?} in the text of {markdown:?}: {text}"
             );
         }
+    }
+
+    #[test]
+    fn colours_and_styles_go_out_readable_on_white() {
+        let (html, text) = both(
+            "---\nfili:\n  define:\n    late: { color: red, weight: bold }\n---\n\n<!--fili: .late-->a<!--/fili--> b\n\n- <!--fili: fill=yellow-->[[x|c]]<!--/fili-->\n",
+        );
+        assert!(html.contains("<p><span style=\"color:#c62828;font-weight:700;\">a</span> b</p>"), "{html}");
+        assert!(html.contains("<span style=\"background-color:#fff4c2;\">c</span>"), "{html}");
+        assert_eq!(text, "a b\n\n- c\n");
+        absent("<!--fili: hidden words-->a<!--/fili-->\n", &["hidden", "fili"]);
+        let (_, text) = both("```\n<!--fili: color=red-->\n```\n");
+        assert_eq!(text, "```\n<!--fili: color=red-->\n```\n");
+    }
+
+    #[test]
+    fn columns_go_out_side_by_side() {
+        let (html, text) = both(
+            "a\n\n<!-- fili: begin columns=3 gap=l -->\nb\n\n<!-- fili: break=column -->\n- c\n<!-- fili: end -->\nd\n\n`<!--columns:begin-->`\n",
+        );
+        assert_eq!(html.matches("<td style=\"border:none").count(), 3, "{html}");
+        assert!(html.find("fili-columns").unwrap() < html.find(">b</p>").unwrap());
+        assert!(html.find("</tr></table>").unwrap() < html.find(">d</p>").unwrap(), "{html}");
+        assert!(!html.contains("<!--"), "{html}");
+        assert_eq!(text, "a\n\nb\n\n- c\n\nd\n\n`<!--columns:begin-->`\n");
+        // Left open, it goes to the end
+        let (html, _) = both("<!-- fili: begin columns=2 -->\nb\n");
+        assert_eq!(html.matches("</td>").count(), 2, "{html}");
     }
 
     #[test]

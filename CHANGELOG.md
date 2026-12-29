@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.45.0
+
+- `FiliBlockEditor`: blocks beside each other in 2 to 4 columns, regions of Fili Layout (`begin columns=2`, `break=column`,
+  `end`). `/2` in an empty block makes them, a block dropped at the right edge of another goes beside it, Ctrl+Shift+Up and
+  Down go through them, Add Column and Remove Columns are in the menu of the blocks. A narrow page shows them one under the
+  other. HTML export and printing keep them side by side.
+- `fili_ui::markdown::regions`; `doc::Block` has the place of a block (`region`, `keys`, `col`, `pre`) and `Doc` a `tail`.
+- `FiliBlockRow`: `foot(item)` gives the bottom of a block as it is drawn, for the menus of the host.
+
+## 0.44.0
+
+- `FiliBlockEditor`: coloured text, backgrounds and named styles (Fili Layout), from the bar over a selection and the context
+  menu: eight colours of the theme, an exact colour, the styles of the document, of its style sheets and the built-in ones,
+  New Style from Selection. Enter and Backspace cut and join a coloured text; half a comment deleted is put back; Clear
+  Formatting takes the colours away. The comments that hold them are never seen while editing, and the cursor passes them. HTML export and printing show them. `openLookMenu` opens the menus from the host.
+- `fili_ui::markdown::spans`: `stripped` gives a text without its colour comments, for excerpts and search.
+- `FiliValueField`: a small card to type one checked value.
+- `FiliMenu`: the arrow keys skip separators and unavailable entries in a submenu too; a submenu opens beside its entry when
+  separators come before it.
+- The feature `editor` depends on `fili-layout`.
+
 ## 0.43.1
 
 - `FiliWindowDecor`: a window that was open before a theme with a frame was chosen, or that went through a theme without

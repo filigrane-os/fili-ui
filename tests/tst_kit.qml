@@ -129,6 +129,9 @@ Item {
     FiliAboutCard { id: aboutCard; appName: "App"; rows: [["Version", "1"]] }
     FiliShortcutsCard { id: shortcutsCard; groups: [{ title: "G", rows: [["Ctrl+X", "Cut"], ["Space", "A long description that does not fit on one line of the card and must wrap instead of being cut short with an ellipsis at its end, whatever the width"]] }] }
     FiliMenu { id: menu }
+    FiliValueField { id: valueCard; placeholder: "Name"; action: "Add"; check: v => /^[a-z]/.test(v) ? "" : "Start with a letter" }
+    SignalSpy { id: valueSpy; target: valueCard; signalName: "accepted" }
+    SignalSpy { id: valueClosed; target: valueCard; signalName: "closed" }
     FiliTooltip { id: tooltip }
     FiliPanel { id: panel; settingsPage: "sound"; FiliPanelSection { text: "OUTPUT"; divided: false } }
     FiliSettings { id: settings; pages: [{ id: "a", label: "A" }, { id: "b", label: "B" }]; Text { text: "page" } }
@@ -793,6 +796,33 @@ Item {
             keyClick(Qt.Key_Escape);
             compare(menu.visible, false);
             compare(menuSpy.count, 1, "Esc chooses nothing");
+        }
+        function test_menu_submenu_skips_separators_and_unavailable_entries() {
+            menu.openAt(20, 20, [{ id: "m", label: "More", children: [{ id: "x", label: "X" }, { separator: true }, { id: "n", label: "N", enabled: false }, { id: "y", label: "Y" }] }]);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Right);
+            keyClick(Qt.Key_Down);
+            keyClick(Qt.Key_Return);
+            compare(menuSpy.signalArguments[0][0], "y");
+        }
+        function test_value_field_accepts_only_what_is_right() {
+            valueSpy.clear();
+            valueClosed.clear();
+            valueCard.open(20, 20, "");
+            compare(valueCard.problem, "", "nothing typed, nothing wrong yet");
+            valueCard.field.text = "1";
+            compare(valueCard.problem, "Start with a letter");
+            keyClick(Qt.Key_Return);
+            compare(valueSpy.count, 0);
+            valueCard.field.text = " late ";
+            keyClick(Qt.Key_Return);
+            compare(valueSpy.signalArguments[0][0], "late");
+            compare(valueCard.visible, false);
+            valueCard.open(20, 20, "late");
+            keyClick(Qt.Key_Escape);
+            compare(valueCard.visible, false);
+            compare(valueSpy.count, 1, "Esc accepts nothing");
+            compare(valueClosed.count, 1);
         }
         // Hovering from an entry with a submenu to one without: current changes before subOpen, the submenu must not
         // read the missing children (TypeError in the incident of Casier)

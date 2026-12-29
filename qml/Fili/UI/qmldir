@@ -65,10 +65,13 @@ FiliTranscript 1.0 FiliTranscript.qml
 FiliBlockEditor 1.0 FiliBlockEditor.qml
 FiliBlockRow 1.0 FiliBlockRow.qml
 FiliBlockMenu 1.0 FiliBlockMenu.qml
+FiliColumns 1.0 FiliColumns.qml
 FiliBlockProperties 1.0 FiliBlockProperties.qml
 FiliBlockTable 1.0 FiliBlockTable.qml
 FiliSelectionBar 1.0 FiliSelectionBar.qml
 FiliLinkField 1.0 FiliLinkField.qml
+FiliValueField 1.0 FiliValueField.qml
+FiliHiddenFont 1.0 FiliHiddenFont.qml
 FiliInsertPicker 1.0 FiliInsertPicker.qml
 FiliEmbed 1.0 FiliEmbed.qml
 FiliLinkCard 1.0 FiliLinkCard.qml

@@ -29,7 +29,8 @@ Item {
     readonly property int markerWidth: listy ? 26 : kind === "quote" ? 18 : 0
     // Lists and quotes sit inside the column, their marker before the text
     readonly property int indentPx: (listy ? model.depth * 26 : 0) + markerWidth
-    readonly property int padTop: kind === "heading" ? (model.level <= 2 ? 20 : 12) : boxed ? 8 : 3
+    // At the top of a column a heading keeps level with the blocks beside it
+    readonly property int padTop: kind === "heading" ? (cell && cell.first ? 3 : model.level <= 2 ? 20 : 12) : boxed ? 8 : 3
     readonly property int padBottom: boxed ? 8 : 3
     readonly property int fontSize: {
         if (kind !== "heading")
@@ -41,11 +42,20 @@ Item {
     readonly property real firstLine: clearance + padTop + (boxed ? box.inner : 0) + metrics.height / 2
 
     // A media or a card under `<!-- fili: float=right -->`: the following blocks run beside it
-    readonly property var placed: kind === "para" && String(model.text).startsWith("<!--") ? JSON.parse(FiliMarkdown.placed(model.text)) : null
+    readonly property var placed: kind === "para" && String(model.text).startsWith("<!-- fili:") ? JSON.parse(FiliMarkdown.placed(model.text)) : null
     readonly property string line: placed ? placed.body : model.text
-    readonly property bool sided: placed !== null && placed.side !== ""
+    // Beside other blocks, in a column (FiliColumns): its column, how far from its place in the list it is drawn, and the
+    // height it takes there
+    readonly property var cell: editor.columns.cells[model.uid] || null
+    readonly property real colX: cell ? cell.x : editor.columnX
+    readonly property real colW: cell ? cell.w : editor.columnWidth
+    readonly property real shift: cell ? cell.shift : 0
+    readonly property real drawnY: y + shift
+    readonly property real natural: Math.ceil(padTop + body.height + padBottom)
+    onNaturalChanged: if (model.region > 0) Qt.callLater(editor.columns.arrange)
+    readonly property bool sided: placed !== null && placed.side !== "" && !cell
     readonly property string side: sided && drawn ? placed.side : ""
-    readonly property bool floating: side !== ""
+    readonly property bool floating: side !== "" && !cell
     readonly property int floatWidth: floating ? Math.round(editor.columnWidth * Math.max(15, Math.min(70, placed.width || 40)) / 100) : 0
     // On the left, room for the handle of the blocks beside it
     readonly property int floatGap: side === "left" ? 52 : 20
@@ -58,10 +68,10 @@ Item {
     }
     // The floats of the blocks above that reach this one
     readonly property var around: editor.floatsAt(index, laidY)
-    readonly property int insetLeft: floating ? 0 : around.left
-    readonly property int insetRight: floating ? 0 : around.right
-    // A float starts under the one before it
-    readonly property real clearance: floating ? Math.max(0, around.bottom - laidY) : 0
+    readonly property int insetLeft: floating || cell ? 0 : around.left
+    readonly property int insetRight: floating || cell ? 0 : around.right
+    // A float starts under the one before it, and so do columns
+    readonly property real clearance: floating || cell && cell.rel === 0 && cell.first && model.col === 0 ? Math.max(0, around.bottom - laidY) : 0
     readonly property real floatBottom: laidY + clearance + padTop + body.height + FiliTheme.space2
     readonly property bool isLast: index === editor.model.count - 1
     // Painted in the content of the list while it floats: a delegate of no height is not painted once scrolled past.
@@ -69,7 +79,7 @@ Item {
     property bool lifted: false
     Binding on lifted {
         when: !row.editing
-        value: row.sided
+        value: row.sided || row.cell !== null
         restoreMode: Binding.RestoreNone
     }
     onFloatingChanged: editor.setFloat(row, floating)
@@ -96,17 +106,39 @@ Item {
     readonly property string source: model.text
     onSourceChanged: if (edit.ready && plain() !== source) render()
     onMonoChanged: if (edit.ready) render()
+    // Another theme, or a style that changed
+    readonly property string look: editor.look
+    onLookChanged: if (edit.ready && !mono && source.includes("<!--fili:")) render()
+    readonly property bool hiddenReady: editor.hiddenReady
+    onHiddenReadyChanged: if (edit.ready && !mono && source.includes("<!--")) render()
     // The text of the TextEdit as Markdown source (the rich text holds the same characters)
     function plain() {
         if (mono)
             return edit.text;
         return edit.getText(0, edit.length).replace(/\u2028/g, "\n").replace(/\u00a0/g, " ").replace(/\ufffc/g, "");
     }
+    // The comments of the colours and the styles are in the text without being seen: the cursor never stops inside one
+    // (`heading`: -1 or 1 while a key moves it by words, 0 otherwise: it stays before the comment)
+    property int heading: 0
+    function hidden() {
+        const t = mono ? "" : plain();
+        return t.includes("<!--") ? JSON.parse(FiliMarkdown.hidden(t)) : [];
+    }
+    function outside(pos) {
+        const r = hidden().find(r => r[0] < pos && pos < r[1]);
+        return !r ? pos : heading > 0 ? r[1] : r[0];
+    }
+    // The other side of the comment that ends (`back`) or starts at the cursor, or -1
+    function across(back) {
+        const p = edit.cursorPosition;
+        const r = hidden().find(r => r[back ? 1 : 0] === p);
+        return !r ? -1 : r[back ? 0 : 1];
+    }
     // Puts the source back in the TextEdit, formatted, keeping the cursor and the selection
     function render() {
         const a = edit.selectionStart, b = edit.selectionEnd, p = edit.cursorPosition;
         edit.updating = true;
-        edit.text = mono ? source : FiliMarkdown.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString());
+        edit.text = mono ? source : FiliMarkdown.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString(), editor.look, fontSize);
         edit.rendered = source;
         // A selection keeps the end the cursor was on
         if (a !== b)
@@ -121,6 +153,8 @@ Item {
     // A float takes no height, but for the last block: what is beside it starts at its top
     height: {
         const natural = padTop + body.height + padBottom;
+        if (cell)
+            return Math.ceil(clearance + cell.slot);
         if (floating)
             return Math.ceil(isLast ? clearance + natural : Math.max(1, clearance));
         return Math.ceil(isLast ? Math.max(natural, around.bottom - laidY) : natural);
@@ -135,26 +169,48 @@ Item {
         font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
     }
 
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; enabled: !row.cell }
 
     Item {
         id: holder
         parent: row.lifted && row.ListView.view ? row.ListView.view.contentItem : row
         z: row.lifted ? 2 : 0
-        y: row.lifted ? row.y : 0
+        y: row.shift + (row.lifted ? row.y : 0)
         width: row.width
-        height: row.floating ? row.clearance + row.padTop + body.height + row.padBottom : row.height
+        height: row.floating || row.cell ? row.clearance + row.padTop + body.height + row.padBottom : row.height
         opacity: row.lifted ? row.opacity : 1
+
+        // Over its column only: the row in the list is as wide as the page
+        Item {
+            visible: row.cell !== null
+            x: row.colX - 46
+            y: row.clearance
+            width: row.colW + 46
+            height: row.natural
+            HoverHandler { id: overCell }
+        }
+        // A column without anything would not be seen
+        Text {
+            visible: row.cell !== null && row.cell.alone && row.kind === "para" && row.model.text === "" && !row.editing
+            x: row.colX
+            y: row.firstLine - height / 2
+            width: row.colW
+            text: FiliHost.tr("Empty column")
+            elide: Text.ElideRight
+            color: FiliTheme.alpha(FiliTheme.muted, 0.7)
+            font.family: FiliTheme.font
+            font.pixelSize: row.fontSize
+        }
 
         // Selected (block selection): one shape over the selected blocks, rounded only at its top and its bottom
         Rectangle {
-            readonly property bool first: row.index === row.editor.selFrom
-            readonly property bool last: row.index === row.editor.selTo
+            readonly property bool first: row.index === row.editor.selFrom || row.cell !== null && row.cell.first
+            readonly property bool last: row.index === row.editor.selTo || row.cell !== null && row.cell.last
             readonly property real r: FiliTheme.radiusControl
-            x: row.floating ? body.x - 6 : row.editor.columnX + row.insetLeft - 6
-            y: row.floating ? body.y - 3 : first ? row.padTop - 3 : 0
-            width: row.floating ? body.width + 12 : row.editor.columnWidth - row.insetLeft - row.insetRight + 12
-            height: row.floating ? body.height + 6 : (last ? row.padTop + body.height + 3 : row.height) - y
+            x: row.floating ? body.x - 6 : row.colX + row.insetLeft - 6
+            y: row.floating ? body.y - 3 : first ? row.clearance + row.padTop - 3 : 0
+            width: row.floating ? body.width + 12 : row.colW - row.insetLeft - row.insetRight + 12
+            height: row.floating ? body.height + 6 : (last ? row.clearance + row.padTop + body.height + 3 : holder.height) - y
             topLeftRadius: first ? r : 0
             topRightRadius: first ? r : 0
             bottomLeftRadius: last ? r : 0
@@ -167,11 +223,11 @@ Item {
         Row {
             id: gutter
             // Right of a float on the right: left of it is the text
-            x: row.side === "right" ? body.x + body.width + 6 : row.editor.columnX + row.insetLeft + row.indentPx - row.markerWidth - width - 6
+            x: row.side === "right" ? body.x + body.width + 6 : row.colX + row.insetLeft + row.indentPx - row.markerWidth - width - 6
             y: row.firstLine - height / 2
             spacing: 0
             visible: !row.properties
-            opacity: ((hover.hovered || overBody.hovered || overGutter.hovered) && !row.editor.dragging) || drag.active ? 1 : 0
+            opacity: ((hover.hovered || overCell.hovered || overBody.hovered || overGutter.hovered) && !row.editor.dragging) || drag.active ? 1 : 0
             HoverHandler { id: overGutter; margin: 8 }
             Text {
                 width: 22
@@ -235,10 +291,10 @@ Item {
         // ---- Body ----------------------------------------------------------------------------------------------
         Item {
             id: body
-            x: row.floating ? row.editor.columnX + (row.side === "right" ? row.editor.columnWidth - row.floatWidth : 0)
-                : row.editor.columnX + row.insetLeft + row.indentPx
+            x: row.floating ? row.colX + (row.side === "right" ? row.colW - row.floatWidth : 0)
+                : row.colX + row.insetLeft + row.indentPx
             y: row.clearance + row.padTop
-            width: row.floating ? row.floatWidth : row.editor.columnWidth - row.insetLeft - row.insetRight - row.indentPx
+            width: row.floating ? row.floatWidth : row.colW - row.insetLeft - row.insetRight - row.indentPx
             height: row.kind === "rule" ? 21 : box.height
             HoverHandler { id: overBody; enabled: row.floating }
 
@@ -443,6 +499,17 @@ Item {
                             // Not while drawing, which drops the selection and puts it back
                             onSelectionStartChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
                             onSelectionEndChanged: if (!updating) row.editor.selectionMoved(row.index, edit)
+                            onCursorPositionChanged: {
+                                if (updating || row.mono)
+                                    return;
+                                const to = row.outside(cursorPosition);
+                                if (to === cursorPosition)
+                                    return;
+                                if (selectionStart === selectionEnd)
+                                    cursorPosition = to;
+                                else
+                                    moveCursorSelection(to, TextEdit.SelectCharacters);
+                            }
                             onCursorRectangleChanged: if (activeFocus) row.editor.ensureVisible(row, cursorRectangle)
                             Keys.onPressed: e => { if (row.editor.key(row.index, e, edit)) e.accepted = true; }
                             Component.onCompleted: { row.render(); ready = true; }
@@ -459,7 +526,7 @@ Item {
                             id: preview
                             width: parent.width
                             visible: !row.editing && !row.mono && !row.drawn
-                            text: row.mono || row.drawn ? "" : FiliMarkdown.html(row.line, FiliTheme.accentColor.toString(), row.editor.linkDays)
+                            text: row.mono || row.drawn ? "" : FiliMarkdown.html(row.line, FiliTheme.accentColor.toString(), row.editor.linkDays, row.editor.look, row.fontSize)
                             textFormat: Text.RichText
                             wrapMode: Text.Wrap
                             color: row.textColor
@@ -543,7 +610,7 @@ Item {
                                     return;
                                 row.editor.clearSelection();
                                 edit.forceActiveFocus();
-                                from = row.drawn ? edit.length : edit.positionAt(mouse.x, mouse.y);
+                                from = row.drawn ? edit.length : row.outside(edit.positionAt(mouse.x, mouse.y));
                                 edit.cursorPosition = from;
                             }
                             onPositionChanged: mouse => { if (pressed) edit.select(from, edit.positionAt(mouse.x, mouse.y)); }
@@ -559,7 +626,7 @@ Item {
             x: row.floating ? body.x : gutter.x
             y: row.floating ? body.y : 0
             // A grid has its own right click on its cells
-            width: row.floating ? body.width : row.gridded ? row.editor.columnX + row.insetLeft - x : row.editor.columnX + row.editor.columnWidth - row.insetRight - x
+            width: row.floating ? body.width : row.gridded ? row.colX + row.insetLeft - x : row.colX + row.colW - row.insetRight - x
             height: row.floating ? body.height : parent.height
             z: 5
             acceptedButtons: Qt.RightButton
@@ -621,6 +688,10 @@ Item {
             return false;
         const q = gutter.mapFromItem(editor, p.x, p.y);
         return q.x >= -8 && q.y >= -8 && q.x <= gutter.width + 8 && q.y <= gutter.height + 8;
+    }
+    // Where a menu goes under the block, in the coordinates of `target`
+    function foot(target) {
+        return holder.mapToItem(target, colX, holder.height);
     }
     function cursorX() {
         return edit.mapToItem(editor, edit.cursorRectangle.x, 0).x;
