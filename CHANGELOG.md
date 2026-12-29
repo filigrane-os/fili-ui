@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.45.0
+
+- `FiliBlockEditor`: blocks beside each other in 2 to 4 columns, regions of Fili Layout (`begin columns=2`, `break=column`,
+  `end`). `/2` in an empty block makes them, a block dropped at the right edge of another goes beside it, Ctrl+Shift+Up and
+  Down go through them, Add Column and Remove Columns are in the menu of the blocks. A narrow page shows them one under the
+  other. HTML export and printing keep them side by side.
+- `fili_ui::markdown::regions`; `doc::Block` has the place of a block (`region`, `keys`, `col`, `pre`) and `Doc` a `tail`.
+- `FiliBlockRow`: `foot(item)` gives the bottom of a block as it is drawn, for the menus of the host.
+
 ## 0.44.0
 
 - `FiliBlockEditor`: coloured text, backgrounds and named styles (Fili Layout), from the bar over a selection and the context

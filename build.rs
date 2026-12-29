@@ -101,6 +101,7 @@ fn main() {
         "FiliBlockEditor",
         "FiliBlockRow",
         "FiliBlockMenu",
+        "FiliColumns",
         "FiliBlockProperties",
         "FiliBlockTable",
         "FiliSelectionBar",

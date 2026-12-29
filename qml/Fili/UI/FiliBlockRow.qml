@@ -29,7 +29,8 @@ Item {
     readonly property int markerWidth: listy ? 26 : kind === "quote" ? 18 : 0
     // Lists and quotes sit inside the column, their marker before the text
     readonly property int indentPx: (listy ? model.depth * 26 : 0) + markerWidth
-    readonly property int padTop: kind === "heading" ? (model.level <= 2 ? 20 : 12) : boxed ? 8 : 3
+    // At the top of a column a heading keeps level with the blocks beside it
+    readonly property int padTop: kind === "heading" ? (cell && cell.first ? 3 : model.level <= 2 ? 20 : 12) : boxed ? 8 : 3
     readonly property int padBottom: boxed ? 8 : 3
     readonly property int fontSize: {
         if (kind !== "heading")
@@ -43,9 +44,18 @@ Item {
     // A media or a card under `<!-- fili: float=right -->`: the following blocks run beside it
     readonly property var placed: kind === "para" && String(model.text).startsWith("<!-- fili:") ? JSON.parse(FiliMarkdown.placed(model.text)) : null
     readonly property string line: placed ? placed.body : model.text
-    readonly property bool sided: placed !== null && placed.side !== ""
+    // Beside other blocks, in a column (FiliColumns): its column, how far from its place in the list it is drawn, and the
+    // height it takes there
+    readonly property var cell: editor.columns.cells[model.uid] || null
+    readonly property real colX: cell ? cell.x : editor.columnX
+    readonly property real colW: cell ? cell.w : editor.columnWidth
+    readonly property real shift: cell ? cell.shift : 0
+    readonly property real drawnY: y + shift
+    readonly property real natural: Math.ceil(padTop + body.height + padBottom)
+    onNaturalChanged: if (model.region > 0) Qt.callLater(editor.columns.arrange)
+    readonly property bool sided: placed !== null && placed.side !== "" && !cell
     readonly property string side: sided && drawn ? placed.side : ""
-    readonly property bool floating: side !== ""
+    readonly property bool floating: side !== "" && !cell
     readonly property int floatWidth: floating ? Math.round(editor.columnWidth * Math.max(15, Math.min(70, placed.width || 40)) / 100) : 0
     // On the left, room for the handle of the blocks beside it
     readonly property int floatGap: side === "left" ? 52 : 20
@@ -58,10 +68,10 @@ Item {
     }
     // The floats of the blocks above that reach this one
     readonly property var around: editor.floatsAt(index, laidY)
-    readonly property int insetLeft: floating ? 0 : around.left
-    readonly property int insetRight: floating ? 0 : around.right
-    // A float starts under the one before it
-    readonly property real clearance: floating ? Math.max(0, around.bottom - laidY) : 0
+    readonly property int insetLeft: floating || cell ? 0 : around.left
+    readonly property int insetRight: floating || cell ? 0 : around.right
+    // A float starts under the one before it, and so do columns
+    readonly property real clearance: floating || cell && cell.rel === 0 && cell.first && model.col === 0 ? Math.max(0, around.bottom - laidY) : 0
     readonly property real floatBottom: laidY + clearance + padTop + body.height + FiliTheme.space2
     readonly property bool isLast: index === editor.model.count - 1
     // Painted in the content of the list while it floats: a delegate of no height is not painted once scrolled past.
@@ -69,7 +79,7 @@ Item {
     property bool lifted: false
     Binding on lifted {
         when: !row.editing
-        value: row.sided
+        value: row.sided || row.cell !== null
         restoreMode: Binding.RestoreNone
     }
     onFloatingChanged: editor.setFloat(row, floating)
@@ -143,6 +153,8 @@ Item {
     // A float takes no height, but for the last block: what is beside it starts at its top
     height: {
         const natural = padTop + body.height + padBottom;
+        if (cell)
+            return Math.ceil(clearance + cell.slot);
         if (floating)
             return Math.ceil(isLast ? clearance + natural : Math.max(1, clearance));
         return Math.ceil(isLast ? Math.max(natural, around.bottom - laidY) : natural);
@@ -157,26 +169,48 @@ Item {
         font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
     }
 
-    HoverHandler { id: hover }
+    HoverHandler { id: hover; enabled: !row.cell }
 
     Item {
         id: holder
         parent: row.lifted && row.ListView.view ? row.ListView.view.contentItem : row
         z: row.lifted ? 2 : 0
-        y: row.lifted ? row.y : 0
+        y: row.shift + (row.lifted ? row.y : 0)
         width: row.width
-        height: row.floating ? row.clearance + row.padTop + body.height + row.padBottom : row.height
+        height: row.floating || row.cell ? row.clearance + row.padTop + body.height + row.padBottom : row.height
         opacity: row.lifted ? row.opacity : 1
+
+        // Over its column only: the row in the list is as wide as the page
+        Item {
+            visible: row.cell !== null
+            x: row.colX - 46
+            y: row.clearance
+            width: row.colW + 46
+            height: row.natural
+            HoverHandler { id: overCell }
+        }
+        // A column without anything would not be seen
+        Text {
+            visible: row.cell !== null && row.cell.alone && row.kind === "para" && row.model.text === "" && !row.editing
+            x: row.colX
+            y: row.firstLine - height / 2
+            width: row.colW
+            text: FiliHost.tr("Empty column")
+            elide: Text.ElideRight
+            color: FiliTheme.alpha(FiliTheme.muted, 0.7)
+            font.family: FiliTheme.font
+            font.pixelSize: row.fontSize
+        }
 
         // Selected (block selection): one shape over the selected blocks, rounded only at its top and its bottom
         Rectangle {
-            readonly property bool first: row.index === row.editor.selFrom
-            readonly property bool last: row.index === row.editor.selTo
+            readonly property bool first: row.index === row.editor.selFrom || row.cell !== null && row.cell.first
+            readonly property bool last: row.index === row.editor.selTo || row.cell !== null && row.cell.last
             readonly property real r: FiliTheme.radiusControl
-            x: row.floating ? body.x - 6 : row.editor.columnX + row.insetLeft - 6
-            y: row.floating ? body.y - 3 : first ? row.padTop - 3 : 0
-            width: row.floating ? body.width + 12 : row.editor.columnWidth - row.insetLeft - row.insetRight + 12
-            height: row.floating ? body.height + 6 : (last ? row.padTop + body.height + 3 : row.height) - y
+            x: row.floating ? body.x - 6 : row.colX + row.insetLeft - 6
+            y: row.floating ? body.y - 3 : first ? row.clearance + row.padTop - 3 : 0
+            width: row.floating ? body.width + 12 : row.colW - row.insetLeft - row.insetRight + 12
+            height: row.floating ? body.height + 6 : (last ? row.clearance + row.padTop + body.height + 3 : holder.height) - y
             topLeftRadius: first ? r : 0
             topRightRadius: first ? r : 0
             bottomLeftRadius: last ? r : 0
@@ -189,11 +223,11 @@ Item {
         Row {
             id: gutter
             // Right of a float on the right: left of it is the text
-            x: row.side === "right" ? body.x + body.width + 6 : row.editor.columnX + row.insetLeft + row.indentPx - row.markerWidth - width - 6
+            x: row.side === "right" ? body.x + body.width + 6 : row.colX + row.insetLeft + row.indentPx - row.markerWidth - width - 6
             y: row.firstLine - height / 2
             spacing: 0
             visible: !row.properties
-            opacity: ((hover.hovered || overBody.hovered || overGutter.hovered) && !row.editor.dragging) || drag.active ? 1 : 0
+            opacity: ((hover.hovered || overCell.hovered || overBody.hovered || overGutter.hovered) && !row.editor.dragging) || drag.active ? 1 : 0
             HoverHandler { id: overGutter; margin: 8 }
             Text {
                 width: 22
@@ -257,10 +291,10 @@ Item {
         // ---- Body ----------------------------------------------------------------------------------------------
         Item {
             id: body
-            x: row.floating ? row.editor.columnX + (row.side === "right" ? row.editor.columnWidth - row.floatWidth : 0)
-                : row.editor.columnX + row.insetLeft + row.indentPx
+            x: row.floating ? row.colX + (row.side === "right" ? row.colW - row.floatWidth : 0)
+                : row.colX + row.insetLeft + row.indentPx
             y: row.clearance + row.padTop
-            width: row.floating ? row.floatWidth : row.editor.columnWidth - row.insetLeft - row.insetRight - row.indentPx
+            width: row.floating ? row.floatWidth : row.colW - row.insetLeft - row.insetRight - row.indentPx
             height: row.kind === "rule" ? 21 : box.height
             HoverHandler { id: overBody; enabled: row.floating }
 
@@ -592,7 +626,7 @@ Item {
             x: row.floating ? body.x : gutter.x
             y: row.floating ? body.y : 0
             // A grid has its own right click on its cells
-            width: row.floating ? body.width : row.gridded ? row.editor.columnX + row.insetLeft - x : row.editor.columnX + row.editor.columnWidth - row.insetRight - x
+            width: row.floating ? body.width : row.gridded ? row.colX + row.insetLeft - x : row.colX + row.colW - row.insetRight - x
             height: row.floating ? body.height : parent.height
             z: 5
             acceptedButtons: Qt.RightButton
@@ -654,6 +688,10 @@ Item {
             return false;
         const q = gutter.mapFromItem(editor, p.x, p.y);
         return q.x >= -8 && q.y >= -8 && q.x <= gutter.width + 8 && q.y <= gutter.height + 8;
+    }
+    // Where a menu goes under the block, in the coordinates of `target`
+    function foot(target) {
+        return holder.mapToItem(target, colX, holder.height);
     }
     function cursorX() {
         return edit.mapToItem(editor, edit.cursorRectangle.x, 0).x;

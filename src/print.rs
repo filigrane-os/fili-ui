@@ -33,6 +33,7 @@ table { border-collapse: collapse; }
 th, td { border: 0.5pt solid #999; padding: 3pt 6pt; vertical-align: top; text-align: left; }
 th { background: #f0f0f2; }
 tr, img { page-break-inside: avoid; }
+.fili-columns tr { page-break-inside: auto; }
 img { max-width: 100%; }
 hr { border: none; border-top: 0.5pt solid #999; }
 .fili-header { border-bottom: 0.5pt solid #999; padding-bottom: 6pt; margin-bottom: 10pt; }

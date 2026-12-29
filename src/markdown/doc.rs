@@ -5,6 +5,7 @@
 //
 // Kinds: front (front matter, kept as source), heading, para, bullet, number, todo, quote, callout, code, rule, table (kept
 // as source). Every block ends with a newline; `blanks` counts the empty lines after it (-1: chosen when written).
+use super::regions::{self, annotation};
 use super::spans::{self, Look, Target};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
@@ -36,6 +37,12 @@ pub struct Block {
     /// Exact source (content lines, without the blank lines after)
     pub raw: String,
     pub dirty: bool,
+    /// The region in columns the block is in (0: none), the keys of its `begin` and the column, from 0
+    pub region: i32,
+    pub keys: String,
+    pub col: u32,
+    /// The comments of regions before the block, as written ([`regions`])
+    pub pre: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -46,6 +53,8 @@ pub struct Doc {
     pub blocks: Vec<Block>,
     /// The file ends without a newline
     pub no_final_newline: bool,
+    /// The comments of regions after the last block, as read; empty when a region was left open
+    pub tail: Option<String>,
 }
 
 fn is_blank(l: &str) -> bool {
@@ -167,15 +176,6 @@ fn table_delimiter(l: &str) -> bool {
     t.contains('-') && t.contains('|') | t.contains(':') && t.chars().all(|c| "|-: \t".contains(c))
 }
 
-/// A line that ends a paragraph and starts another block
-/// A Fili Layout annotation of the next block (`<!-- fili: … -->`), not one opening or closing a region
-fn annotation(l: &str) -> bool {
-    l.trim()
-        .strip_prefix("<!-- fili:")
-        .and_then(|r| r.strip_suffix("-->"))
-        .is_some_and(|body| !matches!(body.split_whitespace().next(), Some("begin" | "end")))
-}
-
 fn table_start(lines: &[&str], i: usize) -> bool {
     lines.get(i).is_some_and(|l| l.contains('|'))
         && lines.get(i + 1).is_some_and(|n| table_delimiter(n))
@@ -192,8 +192,10 @@ fn annotated_table(lines: &[&str], i: usize) -> Option<usize> {
     table_start(lines, at).then_some(at)
 }
 
+/// A line that ends a paragraph and starts another block
 fn starts_block(l: &str) -> bool {
     annotation(l)
+        || regions::bound(l)
         || heading(l).is_some()
         || fence(l).is_some()
         || l.trim_start().starts_with('>')
@@ -252,7 +254,22 @@ pub fn parse(src: &str) -> Doc {
         }
     // Indentation of the open list items, to give each nested item its depth
     let mut stack: Vec<usize> = Vec::new();
+    let mut placer = regions::Placer::default();
+    let mut pre = String::new();
     while i < lines.len() {
+        if let Some(mark) = placer.reader.read(lines[i]) {
+            placer.mark(mark);
+            stack.clear();
+            loop {
+                pre.push_str(lines[i]);
+                pre.push('\n');
+                i += 1;
+                if i >= lines.len() || !is_blank(lines[i]) {
+                    break;
+                }
+            }
+            continue;
+        }
         let start = i;
         let l = lines[i];
         let mut b = Block::default();
@@ -363,7 +380,11 @@ pub fn parse(src: &str) -> Doc {
         } else {
             b.kind = "para".into();
             i += 1;
-            while i < lines.len() && !is_blank(lines[i]) && !starts_block(lines[i]) {
+            while !regions::bound(l)
+                && i < lines.len()
+                && !is_blank(lines[i])
+                && !starts_block(lines[i])
+            {
                 // Setext heading underline: the paragraph is kept as source (table-like), rare in Obsidian notes
                 if lines[i].trim().chars().all(|c| c == '=' || c == '-') {
                     b.kind = "table".into();
@@ -375,8 +396,13 @@ pub fn parse(src: &str) -> Doc {
             b.text = lines[start..i].join("\n");
         }
         b.raw = lines[start..i].join("\n");
+        placer.put(&mut b);
+        b.pre = std::mem::take(&mut pre);
         take_gap(&lines, &mut i, &mut b);
         doc.blocks.push(b);
+    }
+    if !pre.is_empty() || placer.reader.inside() {
+        doc.tail = Some(pre);
     }
     doc
 }
@@ -472,23 +498,43 @@ pub fn render(b: &Block) -> String {
 /// Writes the note back. Untouched blocks give their source back as it was.
 pub fn write(doc: &Doc) -> String {
     let mut out = doc.lead.clone();
-    let n = doc.blocks.len();
-    for (k, b) in doc.blocks.iter().enumerate() {
-        out.push_str(&if b.dirty || b.raw.is_empty() {
-            render(b)
-        } else {
-            b.raw.clone()
-        });
+    let blocks: Vec<&Block> = (0..doc.blocks.len())
+        .filter(|&k| !regions::stands_empty(&doc.blocks, k))
+        .map(|k| &doc.blocks[k])
+        .collect();
+    let n = blocks.len();
+    // The source of each block and the comments before it
+    let parts: Vec<(String, String)> = (0..n)
+        .map(|k| {
+            let (b, prev) = (blocks[k], k.checked_sub(1).map(|p| blocks[p]));
+            if !b.dirty && !b.raw.is_empty() {
+                let own = b.region > 0 && regions::without_break(&b.raw).is_some();
+                if let Some(pre) = regions::between(prev, b, own) {
+                    return (pre, b.raw.clone());
+                }
+            }
+            (regions::between(prev, b, false).unwrap_or_default(), render(b))
+        })
+        .collect();
+    for (k, b) in blocks.iter().enumerate() {
+        out.push_str(&parts[k].0);
+        out.push_str(&parts[k].1);
         out.push('\n');
         if k + 1 < n {
-            let blanks = if b.blanks >= 0 {
+            let marks = parts[k + 1].0.as_str();
+            // Marks that were not read there: the blank lines after the block were for something else
+            let made = !marks.is_empty() && marks != blocks[k + 1].pre;
+            let blanks = if b.blanks >= 0 && !(made && b.blanks == 0) {
                 b.blanks
+            } else if !marks.is_empty() {
+                // The end of a region follows its last block, a beginning and a break stand apart
+                i32::from(b.region <= 0 || b.region == blocks[k + 1].region)
             } else {
                 // New block: list items stay together, everything else is separated by an empty line
-                i32::from(!(is_list(&b.kind) && is_list(&doc.blocks[k + 1].kind)))
+                i32::from(!(is_list(&b.kind) && is_list(&blocks[k + 1].kind)))
             };
             // Two paragraphs, or a paragraph and a lazy line, must not run into each other
-            let blanks = if blanks == 0 && joins(b, &doc.blocks[k + 1]) {
+            let blanks = if blanks == 0 && marks.is_empty() && joins(b, blocks[k + 1]) {
                 1
             } else {
                 blanks
@@ -502,6 +548,7 @@ pub fn write(doc: &Doc) -> String {
             }
         }
     }
+    out.push_str(&regions::after(blocks.last().copied(), doc.tail.as_deref()));
     if doc.no_final_newline && out.ends_with('\n') {
         out.pop();
     }
@@ -512,7 +559,12 @@ pub fn write(doc: &Doc) -> String {
 fn joins(b: &Block, next: &Block) -> bool {
     match (b.kind.as_str(), next.kind.as_str()) {
         // An annotation is a comment on its own line: it ends the paragraph before it
-        ("para" | "table", "table") if next.text.lines().next().is_some_and(annotation) => false,
+        (_, "para" | "table")
+            if next.text.lines().next().is_some_and(|l| annotation(l) || regions::bound(l))
+                || regions::bound(&b.text) =>
+        {
+            false
+        }
         ("para" | "table", "para" | "table") => true,
         (k, "para") if is_list(k) => true,
         ("quote" | "callout", "para") => true,
@@ -997,6 +1049,76 @@ mod tests {
     }
 
     #[test]
+    fn columns_are_read_and_written_back() {
+        let places = |t: &str| {
+            parse(t)
+                .blocks
+                .iter()
+                .map(|b| format!("{}{}:{}", b.region, b.col, b.text))
+                .collect::<Vec<_>>()
+        };
+        let two = "a\n\n<!-- fili: begin columns=2 gap=l -->\nb\n\n<!-- fili: break=column -->\n- c\n<!-- fili: end -->\nd\n";
+        assert_eq!(places(two), ["00:a", "10:b", "11:c", "00:d"]);
+        for t in [
+            two,
+            // Blank lines around the comments, no blank line, no newline at the end, no end at all
+            "<!-- fili: begin columns=2 -->\n\n  \nb\n<!-- fili: break=column -->\n\nc\n\n\n<!-- fili: end -->",
+            "<!-- fili: begin columns=3 -->\nb\n\n<!-- fili: break=column -->\nc\n",
+            // Empty columns, too many breaks, an empty region, one after another
+            "<!-- fili: begin columns=2 -->\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n",
+            "<!-- fili: begin columns=2 -->\na\n<!-- fili: break=column -->\nb\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n",
+            "<!-- fili: begin columns=2 -->\n<!-- fili: end -->\n",
+            "<!-- fili: begin columns=2 -->\na\n<!-- fili: end -->\n<!-- fili: begin columns=2 -->\nb\n<!-- fili: end -->\n\nc\n",
+            // A break among other keys, a region in another, one without columns, an end alone
+            "<!-- fili: begin columns=2 -->\na\n\n<!-- fili: break=column float=right -->\n![[p.png]]\n<!-- fili: end -->\n",
+            "<!-- fili: begin fill=red -->\n<!-- fili: begin columns=2 -->\na\n<!-- fili: begin columns=2 -->\nb\n<!-- fili: break=column -->\n<!-- fili: end -->\nc\n<!-- fili: end -->\nd\n<!-- fili: end -->\n",
+            "a\n<!-- fili: end -->\nb\n<!-- fili: break=column -->\nc\n",
+            "```\n<!-- fili: begin columns=2 -->\n```\n",
+        ] {
+            assert_eq!(write(&parse(t)), t, "{t:?}");
+        }
+        assert_eq!(places("<!-- fili: begin columns=2 -->\n<!-- fili: break=column -->\nc\n"), ["11:c"]);
+        let own = parse("<!-- fili: begin columns=2 -->\na\n\n<!-- fili: break=column float=right -->\n![[p]]\n");
+        assert_eq!((own.blocks[1].col, own.blocks[1].text.as_str()), (1, "<!-- fili: float=right -->\n![[p]]"));
+    }
+
+    #[test]
+    fn columns_made_in_the_editor_are_written() {
+        let block = |text: &str, region, col| Block {
+            kind: "para".into(),
+            text: text.into(),
+            blanks: -1,
+            dirty: true,
+            region,
+            col,
+            keys: if region > 0 { "columns=2".into() } else { String::new() },
+            ..Block::default()
+        };
+        let made = |blocks: Vec<Block>| write(&Doc { blocks, ..Doc::default() });
+        let text = "a\n\n<!-- fili: begin columns=2 -->\nb\n\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n\nd\n";
+        assert_eq!(made(vec![block("a", 0, 0), block("b", 7, 0), block("c", 7, 1), block("d", 0, 0)]), text);
+        // An empty column is not lost when another has something, and keeps nothing alive alone
+        assert_eq!(
+            made(vec![block("", 7, 0), block("c", 7, 1)]),
+            "<!-- fili: begin columns=2 -->\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n"
+        );
+        assert_eq!(made(vec![block("a", 0, 0), block("", 7, 0), block("", 7, 1)]), "a\n");
+
+        // Moved out, the comments no longer say the truth: written anew, the text untouched
+        let mut d = parse(text);
+        d.blocks[2].region = 0;
+        d.blocks[2].col = 0;
+        d.blocks[2].keys.clear();
+        d.blocks[1].region = 0;
+        d.blocks[1].keys.clear();
+        assert_eq!(write(&d), "a\n\nb\n\nc\n\nd\n");
+        // A break of its own goes with the column
+        let mut d = parse("<!-- fili: begin columns=2 -->\na\n\n<!-- fili: break=column float=right -->\n![[p]]\n<!-- fili: end -->\n");
+        d.blocks[1].col = 0;
+        assert!(!write(&d).contains("break"));
+    }
+
+    #[test]
     fn coloured_text_shows_its_colour() {
         let html = |t: &str| inline_html(t, "#a", false, &look(), 14);
         assert_eq!(
@@ -1149,6 +1271,8 @@ mod tests {
         assert_eq!(write(&doc), src);
         // A region's opening is not the table's
         let doc = parse("<!-- fili: begin columns=2 -->\n\n| a |\n| - |\n");
+        assert_eq!(doc.blocks[0].text, "| a |\n| - |");
+        let doc = parse("<!-- fili: begin fill=red -->\n| a |\n| - |\n");
         assert_eq!(doc.blocks[1].text, "| a |\n| - |");
     }
 

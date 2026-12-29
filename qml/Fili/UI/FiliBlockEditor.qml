@@ -90,7 +90,7 @@ FocusScope {
     // What the card of a link shows (function: target → {title, subtitle, lines, picture, day, month}, null while unknown:
     // raise embedRev). Without it the link stays text
     property var cardFor: null
-    property var meta: ({ lead: "", no_final_newline: false })
+    property var meta: ({ lead: "", no_final_newline: false, tail: null })
     property int uidSeq: 0
 
     // Block selection, from block selA to block selB (either order); -1 when there is none
@@ -158,18 +158,30 @@ FocusScope {
         floatBlock(blockMode ? selFrom : current, side);
     }
 
-    readonly property var fields: ["kind", "text", "level", "indent", "depth", "marker", "number", "checked", "lang", "fence", "title", "fold", "blanks", "raw", "dirty"]
+    readonly property var fields: ["kind", "text", "level", "indent", "depth", "marker", "number", "checked", "lang", "fence", "title", "fold", "blanks", "raw", "dirty", "region", "col", "keys", "pre"]
     readonly property var listKinds: ["bullet", "number", "todo"]
     readonly property var sourceKinds: ["code", "table", "front"]
 
     ListModel { id: blocks }
+    // Which blocks are in which column, and where they are drawn
+    readonly property alias columns: columns
+    FiliColumns {
+        id: columns
+        editor: ed
+        blocks: blocks
+        view: list
+    }
+    onColumnWidthChanged: Qt.callLater(columns.arrange)
+    onColumnXChanged: Qt.callLater(columns.arrange)
     // For the tests (tests/editor.qml)
     readonly property alias model: blocks
     readonly property alias view: list
 
     // ---- Blocks ------------------------------------------------------------------------------------------
     function blank(kind) {
-        return { kind: kind, text: "", level: 1, indent: "", depth: 0, marker: "-", number: 1, checked: false, lang: "", fence: "", title: "", fold: "", blanks: -1, raw: "", dirty: true, uid: ++uidSeq };
+        return { kind: kind, text: "", level: 1, indent: "", depth: 0, marker: "-", number: 1, checked: false, lang: "", fence: "", title: "", fold: "", blanks: -1, raw: "", dirty: true,
+            // -1: where the block before it is
+            region: -1, col: 0, keys: "", pre: "", uid: ++uidSeq };
     }
     function normalize(b) {
         const o = blank(b.kind || "para");
@@ -190,7 +202,7 @@ FocusScope {
         return out;
     }
     function docJson(list, whole) {
-        return JSON.stringify({ lead: whole ? meta.lead : "", no_final_newline: whole ? meta.no_final_newline : false, blocks: list });
+        return JSON.stringify({ lead: whole ? meta.lead : "", no_final_newline: whole ? meta.no_final_newline : false, tail: whole ? meta.tail : null, blocks: list });
     }
     // Coloured text and styles (Fili Layout, `<!--fili: color=red-->text<!--/fili-->`): the colours are those of the theme,
     // the styles those of the front matter, of the style sheets it names and the built-in ones
@@ -228,7 +240,7 @@ FocusScope {
         let first = i, n = 0;
         for (let j = i - 1; j >= 0 && isList(j); j--) {
             const b = blocks.get(j);
-            if (b.depth < depth)
+            if (b.depth < depth || !columns.together(j, i))
                 break;
             if (b.depth > depth)
                 continue;
@@ -261,12 +273,13 @@ FocusScope {
             error = d.error;
             return;
         }
-        meta = { lead: d.lead, no_final_newline: d.no_final_newline };
+        meta = { lead: d.lead, no_final_newline: d.no_final_newline, tail: d.tail };
         blocks.clear();
-        for (const b of d.blocks)
+        for (const b of columns.adopt(d.blocks))
             blocks.append(normalize(b));
         if (blocks.count === 0)
             blocks.append(blank("para"));
+        columns.settle();
         readStyles(true);
         loaded = true;
         stable = snapshot();
@@ -282,11 +295,12 @@ FocusScope {
         discard();
         inMemory = true;
         const d = JSON.parse(FiliMarkdown.parse(markdown));
-        meta = { lead: d.lead, no_final_newline: d.no_final_newline };
-        for (const b of d.blocks)
+        meta = { lead: d.lead, no_final_newline: d.no_final_newline, tail: d.tail };
+        for (const b of columns.adopt(d.blocks))
             blocks.append(normalize(b));
         if (blocks.count === 0)
             blocks.append(blank("para"));
+        columns.settle();
         error = "";
         current = -1;
         readStyles(true);
@@ -403,6 +417,8 @@ FocusScope {
         edited();
     }
     function changed(kind, i) {
+        if (kind === "struct")
+            columns.settle();
         const now = Date.now();
         if (!(kind === "type" && lastKind === "type" && lastIndex === i && now - lastTime < 1500)) {
             undoStack.push(stable);
@@ -421,6 +437,7 @@ FocusScope {
         blocks.clear();
         for (const r of s.rows)
             blocks.append(Object.assign({}, r));
+        columns.arrange();
         clearSelection();
         stable = s;
         lastKind = "";
@@ -444,12 +461,12 @@ FocusScope {
     property var pendingFocus: null
     function focusBlock(i, pos) {
         pendingFocus = { i: i, pos: pos, x: -1 };
-        list.positionViewAtIndex(i, ListView.Contain);
+        columns.reveal(i);
         Qt.callLater(applyFocus);
     }
     function focusBlockAtX(i, x, last) {
         pendingFocus = { i: i, pos: 0, x: x, last: last };
-        list.positionViewAtIndex(i, ListView.Contain);
+        columns.reveal(i);
         Qt.callLater(applyFocus);
     }
     function applyFocus() {
@@ -468,7 +485,7 @@ FocusScope {
         // Mid-drag selection: scrolling moves the text under the still mouse, which extends the selection, which scrolls...
         if (watcher.active)
             return;
-        const top = item.y + rect.y - list.contentY, bottom = top + rect.height;
+        const top = item.drawnY + rect.y - list.contentY, bottom = top + rect.height;
         if (top < 0)
             list.contentY += top - 12;
         else if (bottom > list.height)
@@ -568,6 +585,7 @@ FocusScope {
         const halves = JSON.parse(FiliMarkdown.cut(text, pos));
         if (halves[0] === "" && text !== "") {
             // At the start: an empty block above, the cursor stays with the text
+            Object.assign(nb, columns.place(i));
             blocks.insert(i, nb);
             changed("struct", i);
             focusBlock(i + 1, 0);
@@ -592,6 +610,18 @@ FocusScope {
         }
         if (i === 0)
             return true;
+        // The first block of a column, or under columns: nothing to join. An empty one goes, and its column with it
+        if (!columns.together(i, i - 1)) {
+            const stays = columns.together(i, i + 1);
+            if (b.text === "" && blocks.count > 1) {
+                blocks.remove(i);
+                changed("struct", i - 1);
+                focusBlock(stays ? i : i - 1, stays ? 0 : -1);
+            } else {
+                focusBlock(i - 1, -1);
+            }
+            return true;
+        }
         const p = blocks.get(i - 1);
         if (p.kind === "rule") {
             blocks.remove(i - 1);
@@ -617,6 +647,8 @@ FocusScope {
     function mergeDown(i) {
         if (i + 1 >= blocks.count || sourceKinds.indexOf(blocks.get(i).kind) >= 0)
             return false;
+        if (!columns.together(i, i + 1))
+            return true;
         const b = blocks.get(i), n = blocks.get(i + 1);
         if (n.kind === "rule") {
             blocks.remove(i + 1);
@@ -638,13 +670,13 @@ FocusScope {
         if (!isList(i))
             return false;
         const b = blocks.get(i);
-        const max = isList(i - 1) ? blocks.get(i - 1).depth + 1 : 0;
+        const max = isList(i - 1) && columns.together(i - 1, i) ? blocks.get(i - 1).depth + 1 : 0;
         const depth = Math.max(0, Math.min(b.depth + delta, max));
         if (depth === b.depth)
             return true;
         // The indentation of a sibling at that depth, else one tab per level (Obsidian's default)
         let ws = "\t".repeat(depth);
-        for (let j = i - 1; j >= 0 && isList(j); j--)
+        for (let j = i - 1; j >= 0 && isList(j) && columns.together(j, i); j--)
             if (blocks.get(j).depth === depth) {
                 ws = blocks.get(j).indent;
                 break;
@@ -656,6 +688,12 @@ FocusScope {
             focusBlock(i, pos);
         return true;
     }
+    // A paragraph at the end of the note, under the columns that would end it
+    function addLast() {
+        blocks.append(Object.assign(blank("para"), columns.outside));
+        changed("struct", blocks.count - 1);
+        focusBlock(blocks.count - 1, 0);
+    }
     function addBelow(i) {
         const nb = blank("para");
         nb.text = "/";
@@ -664,26 +702,61 @@ FocusScope {
         focusBlock(i + 1, 1);
         Qt.callLater(() => updateSlash(i + 1, "/"));
     }
-    function moveBlocks(from, n, to) {
+    // `place`: the column they go to (columns.place), that of the blocks around `to` by default
+    function moveBlocks(from, n, to, place) {
         // The properties stay first
         if (hasProperties && (from === 0 || to === 0))
             return;
-        if (to >= from && to <= from + n)
+        const still = to >= from && to <= from + n;
+        if (still && !place)
             return;
-        const dest = to > from ? to - n : to;
-        blocks.move(from, dest, n);
+        const inner = to > 0 && to < blocks.count && columns.together(to - 1, to);
+        const goal = place || (inner || columns.place(to).region > 0 && to > 0 ? columns.place(to - 1) : columns.outside);
+        if (goal.region > 0 || !columns.whole(from, from + n - 1))
+            for (let i = from; i < from + n; i++)
+                columns.put(i, goal);
+        else if (still)
+            return;
+        const dest = still ? from : to > from ? to - n : to;
+        if (!still)
+            blocks.move(from, dest, n);
         changed("struct", dest);
         selectBlocks(dest, dest + n - 1);
+    }
+    // One step up or down; at the edge of a column, into the next one or out of the region
+    function stepBlocks(from, n, delta) {
+        const j = delta < 0 ? from - 1 : from + n;
+        const mine = columns.whole(from, from + n - 1) ? columns.outside : columns.place(from);
+        if (j < 0 || j >= blocks.count) {
+            if (mine.region > 0)
+                moveBlocks(from, n, from, columns.outside);
+            return;
+        }
+        const its = columns.place(j);
+        if (its.region > 0 && mine.region === 0 && blocks.get(from).region > 0) {
+            // Columns do not go into others: past them
+            const s = columns.span(j);
+            moveBlocks(from, n, delta < 0 ? s.from : s.to + 1, columns.outside);
+        } else if (its.region === mine.region && its.col === mine.col) {
+            moveBlocks(from, n, delta < 0 ? from - 1 : from + n + 1, mine);
+        } else {
+            moveBlocks(from, n, from, mine.region > 0 && its.region !== mine.region ? columns.outside : its);
+        }
     }
 
     // ---- Clipboard ---------------------------------------------------------------------------------------
     function markdownOf(from, to) {
-        return FiliMarkdown.markdown(docJson(rows(from, to).map(r => Object.assign(r, { blanks: -1 })), false)).replace(/\n+$/, "\n");
+        const place = columns.whole(from, to - 1) ? {} : columns.outside;
+        return FiliMarkdown.markdown(docJson(rows(from, to).map(r => Object.assign(r, { blanks: -1 }, place)), false)).replace(/\n+$/, "\n");
     }
-    function insertBlocks(at, list) {
-        list.forEach((b, k) => {
+    // `place`: the column they go to, that of the block before them by default
+    function insertBlocks(at, list, place) {
+        const goal = place || columns.place(at - 1);
+        columns.adopt(list).forEach((b, k) => {
             const o = normalize(b);
             o.blanks = -1;
+            if (goal.region > 0 || o.region <= 0)
+                Object.assign(o, goal);
             blocks.insert(at + k, o);
         });
     }
@@ -724,6 +797,7 @@ FocusScope {
         if (edit.selectionStart !== edit.selectionEnd)
             edit.remove(edit.selectionStart, edit.selectionEnd);
         const pos = edit.cursorPosition, b = blocks.get(i), before = b.text.slice(0, pos), after = b.text.slice(pos);
+        const place = columns.place(i);
         let at = i + 1;
         if (b.text === "" && b.kind === "para") {
             blocks.remove(i);
@@ -733,9 +807,9 @@ FocusScope {
         } else {
             setFields(i, { text: before });
         }
-        insertBlocks(at, parsed);
+        insertBlocks(at, parsed, place);
         if (pos > 0 && after !== "") {
-            const rest = blank(b.kind);
+            const rest = Object.assign(blank(b.kind), place);
             rest.text = after;
             blocks.insert(at + parsed.length, rest);
         }
@@ -753,7 +827,7 @@ FocusScope {
         // An item of its own: giving the focus to the editor (a scope) would give it back to the text being typed in,
         // and Delete would then erase a character instead of the blocks
         blockKeys.forceActiveFocus();
-        list.positionViewAtIndex(selB, ListView.Contain);
+        columns.reveal(selB);
     }
     // Where Shift+click starts its selection: the block being edited, or the first one of the last block selection (kept when
     // the selection is cleared by the same click)
@@ -787,7 +861,7 @@ FocusScope {
     function duplicateSelection() {
         const copy = rows(selFrom, selTo + 1);
         const n = copy.length, at = selTo + 1;
-        insertBlocks(at, copy);
+        insertBlocks(at, copy, columns.whole(selFrom, selTo) ? columns.outside : columns.place(selTo));
         changed("struct", at);
         selectBlocks(at, at + n - 1);
     }
@@ -810,7 +884,7 @@ FocusScope {
             if (solid(end))
                 continue;
             let start = end;
-            while (start - 1 >= from && !solid(start - 1))
+            while (start - 1 >= from && !solid(start - 1) && columns.together(start - 1, start))
                 start--;
             const run = rows(start, end + 1);
             const head = run[0];
@@ -823,7 +897,7 @@ FocusScope {
             if (kind === "callout" && head.kind === "callout")
                 Object.assign(spec, { lang: head.lang, title: head.title, fold: head.fold });
             // Replaced, not changed in place: a text field that changes of format would report it as typing
-            const made = Object.assign(blank(kind), spec, { text: lines.join(kind === "heading" ? " " : "\n"), blanks: run[run.length - 1].blanks });
+            const made = Object.assign(blank(kind), spec, { text: lines.join(kind === "heading" ? " " : "\n"), blanks: run[run.length - 1].blanks }, columns.place(start));
             blocks.remove(start, run.length);
             blocks.insert(start, made);
             gone += run.length - 1;
@@ -845,7 +919,7 @@ FocusScope {
         const it = list.itemAtIndex(selFrom);
         if (!blockMode || !it)
             return;
-        const p = it.mapToItem(ed, columnX, it.height);
+        const p = it.foot(ed);
         turnMenu.current = 0;
         turnMenu.x = Math.max(8, Math.min(p.x, ed.width - turnMenu.width - 8));
         turnMenu.y = Math.max(8, Math.min(p.y, ed.height - turnMenu.height - 8));
@@ -1069,8 +1143,17 @@ FocusScope {
             { id: "float:none", label: FiliHost.tr("No Float") }
         ].filter(e => e.id !== "float:" + (p.side || "none")).concat([{ separator: true }]);
     }
+    function columnEntries() {
+        if (blocks.get(selFrom).region <= 0 || blocks.get(selFrom).region !== blocks.get(selTo).region)
+            return [];
+        return [
+            { id: "columns:add", label: FiliHost.tr("Add Column"), enabled: columns.count(selFrom) < columns.most },
+            { id: "columns:none", label: FiliHost.tr("Remove Columns") },
+            { separator: true }
+        ];
+    }
     function blockEntries() {
-        return floatEntries().concat([
+        return floatEntries().concat(columnEntries(), [
             { id: "block-cut", label: FiliHost.tr("Cut"), hint: "Ctrl+X" },
             { id: "block-copy", label: FiliHost.tr("Copy"), hint: "Ctrl+C" },
             { id: "duplicate", label: FiliHost.tr("Duplicate"), hint: "Ctrl+D" },
@@ -1124,6 +1207,10 @@ FocusScope {
                 turnInto(id.slice(5));
             else if (id.startsWith("float:"))
                 floatBlock(selFrom, id.slice(6));
+            else if (id === "columns:add")
+                columns.add(selFrom);
+            else if (id === "columns:none")
+                columns.dissolve(selFrom);
             return;
         }
         const it = list.itemAtIndex(t.i);
@@ -1368,7 +1455,7 @@ FocusScope {
         if (e.key === Qt.Key_Escape)
             clearSelection();
         else if (ctrl && shift && (e.key === Qt.Key_Up || e.key === Qt.Key_Down))
-            moveBlocks(selFrom, selTo - selFrom + 1, e.key === Qt.Key_Up ? selFrom - 1 : selTo + 2);
+            moveCurrent(e.key === Qt.Key_Up ? -1 : 1);
         else if (e.key === Qt.Key_Up)
             shift ? selectBlocks(selA, selB - 1) : selectBlocks(selFrom - 1, selFrom - 1);
         else if (e.key === Qt.Key_Down)
@@ -1384,8 +1471,9 @@ FocusScope {
             const parsed = JSON.parse(FiliMarkdown.blocks(FiliMarkdown.clipboardText()));
             if (parsed.length > 0) {
                 const from = selFrom;
+                const place = columns.whole(from, selTo) ? columns.outside : columns.place(from);
                 blocks.remove(from, selTo - from + 1);
-                insertBlocks(from, parsed);
+                insertBlocks(from, parsed, place);
                 clearSelection();
                 changed("struct", from);
                 focusBlock(from + parsed.length - 1, -1);
@@ -1485,12 +1573,10 @@ FocusScope {
         }
         if (ctrl && shift && (k === Qt.Key_Up || k === Qt.Key_Down)) {
             const pos = edit.cursorPosition;
-            const to = k === Qt.Key_Up ? i - 1 : i + 2;
-            if (to < 0 || to > blocks.count)
-                return true;
-            moveBlocks(i, 1, to);
+            const uid = blocks.get(i).uid;
+            stepBlocks(i, 1, k === Qt.Key_Up ? -1 : 1);
             clearSelection();
-            focusBlock(k === Qt.Key_Up ? i - 1 : i + 1, pos);
+            focusBlock(indexOfUid(uid), pos);
             return true;
         }
         if (k === Qt.Key_Escape) {
@@ -1525,17 +1611,29 @@ FocusScope {
         if (shift || ctrl)
             return false;
         const it = list.itemAtIndex(i);
-        if (k === Qt.Key_Up && firstLine && (i === 0 || i === 1 && hasProperties) && showTitle) {
-            focusTitle();
-            return true;
+        const x = it ? it.cursorX() : 0;
+        if (k === Qt.Key_Up && firstLine) {
+            const j = columns.next(i, true, x);
+            if (showTitle && (j < 0 || j === 0 && hasProperties)) {
+                focusTitle();
+                return true;
+            }
+            if (j >= 0) {
+                focusBlockAtX(j, x, true);
+                return true;
+            }
         }
-        if (k === Qt.Key_Up && firstLine && i > 0) {
-            focusBlockAtX(i - 1, it ? it.cursorX() : 0, true);
-            return true;
-        }
-        if (k === Qt.Key_Down && lastLine && i + 1 < blocks.count) {
-            focusBlockAtX(i + 1, it ? it.cursorX() : 0, false);
-            return true;
+        if (k === Qt.Key_Down && lastLine) {
+            const j = columns.next(i, false, x);
+            if (j >= 0) {
+                focusBlockAtX(j, x, false);
+                return true;
+            }
+            // Under the columns that end the note, a paragraph to go on
+            if (b.region > 0) {
+                addLast();
+                return true;
+            }
         }
         if (k === Qt.Key_Left && noSel && edit.cursorPosition === 0 && i > 0) {
             focusBlock(i - 1, -1);
@@ -1722,10 +1820,8 @@ FocusScope {
     }
     function moveCurrent(delta) {
         const from = blockMode ? selFrom : current, n = blockMode ? selTo - selFrom + 1 : 1;
-        const to = delta < 0 ? from - 1 : from + n + 1;
-        if (from < 0 || to < 0 || to > blocks.count)
-            return;
-        moveBlocks(from, n, to);
+        if (from >= 0)
+            stepBlocks(from, n, delta);
     }
     function duplicateCurrent() {
         if (!blockMode && current >= 0)
@@ -1820,11 +1916,11 @@ FocusScope {
             const it = list.itemAtIndex(i);
             if (!it)
                 return;
-            const p = it.mapToItem(ed, columnX, it.height);
+            const p = it.foot(ed);
             slash.index = i;
             slash.query = text.slice(1);
             slash.x = Math.min(p.x, ed.width - slash.width - 8);
-            slash.y = p.y + slash.height > ed.height ? Math.max(8, p.y - it.height - slash.height) : p.y;
+            slash.y = p.y + slash.height > ed.height ? Math.max(8, p.y - it.drawing.height - slash.height) : p.y;
             slash.visible = true;
         } else if (slash.index === i) {
             slash.visible = false;
@@ -1833,7 +1929,7 @@ FocusScope {
     // The kinds of block, then what can be inserted: the web link, and what the host offers
     function slashEntries() {
         const group = FiliHost.tr("Insert");
-        return slash.kinds.concat([{ id: "web-link", label: FiliHost.tr("Web Link"), hint: "Ctrl+K", group: group }],
+        return slash.kinds.concat([2, 3, 4].map(n => ({ id: "columns:" + n, label: FiliHost.tr("%1 Columns").arg(n), hint: "", columns: n })), [{ id: "web-link", label: FiliHost.tr("Web Link"), hint: "Ctrl+K", group: group }],
             inserts.map(x => ({ id: "insert:" + x.id, label: x.label, hint: x.hint || "", group: group, what: x })));
     }
     FiliBlockMenu {
@@ -1855,6 +1951,11 @@ FocusScope {
                     ed.openPicker(i, item.what);
                 else
                     ed.insertRequested(item.what.id, [], ed.ticketFor(i, 0));
+                return;
+            }
+            if (item.columns) {
+                setFields(i, { text: "" });
+                columns.make(i, item.columns);
                 return;
             }
             // Not a block of its own: a field of the properties, at the top of the note
@@ -2195,7 +2296,7 @@ FocusScope {
         if (!loaded || blocks.count === 0)
             return null;
         const p = list.contentItem.mapFromItem(ed, x, y);
-        let i = list.indexAt(list.width / 2, p.y);
+        let i = columns.indexAt(p.x, p.y);
         if (i < 0) {
             const first = list.itemAtIndex(0);
             i = first && p.y < first.y ? 0 : blocks.count - 1;
@@ -2223,10 +2324,10 @@ FocusScope {
             dropCaret.width = 2;
             dropCaret.height = Math.max(r.height, FiliTheme.size);
         } else {
-            const p = it.mapToItem(ed, 0, it.height - it.padBottom / 2);
-            dropCaret.x = columnX;
+            const p = it.drawing.mapToItem(ed, 0, it.drawing.height - it.padBottom / 2);
+            dropCaret.x = it.colX;
             dropCaret.y = Math.round(p.y) - 1;
-            dropCaret.width = columnWidth;
+            dropCaret.width = it.colW;
             dropCaret.height = 2;
         }
         dropCaret.visible = true;
@@ -2362,7 +2463,8 @@ FocusScope {
         anchors.fill: parent
         model: blocks
         clip: true
-        cacheBuffer: 2000
+        // The rows of a column are placed by the list lower than they are drawn
+        cacheBuffer: 2000 + columns.tallest
         reuseItems: false
         boundsBehavior: Flickable.StopAtBounds
         // The name of the note, edited in place to rename it
@@ -2442,11 +2544,10 @@ FocusScope {
                     enabled: ed.loaded
                     onTapped: {
                         const last = blocks.count - 1;
-                        if (blocks.get(last).kind !== "para" || blocks.get(last).text !== "") {
-                            blocks.append(ed.blank("para"));
-                            ed.changed("struct", last + 1);
-                        }
-                        ed.focusBlock(blocks.count - 1, -1);
+                        if (blocks.get(last).kind !== "para" || blocks.get(last).text !== "" || blocks.get(last).region > 0)
+                            ed.addLast();
+                        else
+                            ed.focusBlock(last, -1);
                     }
                 }
             }
@@ -2504,15 +2605,18 @@ FocusScope {
             parent: list.contentItem
             visible: ed.dragging && ed.dropAt >= 0
             z: 10
-            x: ed.columnX
-            width: ed.columnWidth
-            height: 2
+            readonly property var line: ed.dropLine
+            x: line ? line.x : ed.columnX
+            width: line ? line.w : ed.columnWidth
+            height: line ? line.h : 2
             radius: 1
             color: FiliTheme.accentColor
             y: {
                 const n = blocks.count, d = ed.dropAt;
                 if (d < 0)
                     return 0;
+                if (line)
+                    return line.y;
                 const next = d < n ? list.itemAtIndex(d) : null, prev = d > 0 ? list.itemAtIndex(d - 1) : null;
                 const top = next ? next.y + next.padTop : prev ? prev.y + prev.height : 0;
                 const bottom = prev ? prev.y + prev.height - prev.padBottom : top - 8;
@@ -2536,14 +2640,17 @@ FocusScope {
         property real sourceHeight: 0
         visible: ed.dragging && ed.ghostUrl != ""
         z: 20
-        x: 0
+        property real sourceLeft: 0
+        property real sourceWidth: ed.width
+        x: sourceLeft
         y: ed.ghostY
-        width: ed.width
+        width: sourceWidth
         height: sourceHeight
         clip: true
         opacity: 0.8
         // The grab has the pixels of the screen (twice the size on a HiDPI screen): drawn at the size of the editor
         Image {
+            x: -ghost.sourceLeft
             y: -ghost.sourceTop
             width: ed.width
             height: ed.height
@@ -2568,12 +2675,12 @@ FocusScope {
             id: watcher
             acceptedButtons: Qt.LeftButton
             property int anchor: -1
-            function indexAt(y) {
-                return list.indexAt(list.width / 2, list.contentY + y);
+            function indexAt(p) {
+                return columns.indexAt(p.x, list.contentY + p.y);
             }
             onActiveChanged: {
                 if (active) {
-                    anchor = ed.dragging ? -1 : indexAt(point.position.y);
+                    anchor = ed.dragging ? -1 : indexAt(point.position);
                     // A press on a handle drags the selected blocks and Shift+click extends them: neither starts a new
                     // selection. Any other press on the text clears the block selection
                     const it = anchor >= 0 ? list.itemAtIndex(anchor) : null;
@@ -2588,7 +2695,7 @@ FocusScope {
             onPointChanged: {
                 if (!active || anchor < 0 || ed.dragging)
                     return;
-                const j = indexAt(point.position.y);
+                const j = indexAt(point.position);
                 if (j >= 0 && (j !== anchor || ed.blockMode))
                     ed.selectBlocks(anchor, j);
             }
@@ -2605,8 +2712,12 @@ FocusScope {
             selectBlocks(i, i);
         const first = list.itemAtIndex(selFrom), last = list.itemAtIndex(selTo);
         if (first) {
-            const top = first.mapToItem(ed, 0, 0).y;
-            const h = Math.min(last ? last.y + last.height - first.y : first.height, ed.height / 2);
+            const top = first.drawing.mapToItem(ed, 0, 0).y;
+            const one = first.cell && columns.together(selFrom, selTo);
+            const under = !last ? first.drawing.height : first.cell && !one ? columns.tallest : last.drawnY + last.drawing.height - first.drawnY;
+            const h = Math.min(under, ed.height / 2);
+            ghost.sourceLeft = one ? Math.max(0, first.colX - 46) : 0;
+            ghost.sourceWidth = one ? first.colW + 52 : ed.width;
             grabOffset = ed.mapFromItem(null, scenePos.x, scenePos.y).y - top;
             ghostY = top;
             ghostUrl = "";
@@ -2617,18 +2728,41 @@ FocusScope {
         dragging = true;
         dropAt = -1;
     }
+    // Where the blocks would go if let go at a point of the content of the list: between two blocks, or, at the right edge of
+    // one, beside it (`dropBeside`). `dropLine`: the line that shows it, when it is not the one between two blocks of the page
+    property var dropLine: null
+    property var dropPlaceAt: null
+    property int dropBeside: -1
+    function land(x, y) {
+        const j = columns.indexAt(x, y), it = j >= 0 ? list.itemAtIndex(j) : null;
+        const n = selTo - selFrom + 1;
+        dropLine = null;
+        dropPlaceAt = columns.outside;
+        dropBeside = -1;
+        if (!it) {
+            dropAt = y < 40 ? 0 : blocks.count;
+            return;
+        }
+        const top = it.drawnY + it.clearance, right = it.colX + it.colW;
+        const apart = !it.cell && blocks.get(j).region > 0;
+        if (x > right - Math.min(60, it.colW * 0.2) && !apart && columns.canStandBeside(selFrom, n, j)) {
+            const r = columns.regions.find(r => j >= r.from && j <= r.to);
+            dropLine = { x: right + (it.cell ? 5 : FiliTheme.space2), w: 2,
+                y: Math.round(it.cell ? top - it.cell.rel - it.cell.shift : top + it.padTop), h: Math.round(r ? r.height : it.natural - it.padTop) };
+            dropBeside = j;
+            dropAt = j + 1;
+            return;
+        }
+        const after = y > top + it.natural / 2;
+        dropPlaceAt = columns.place(j);
+        dropAt = after ? j + 1 : j;
+        if (it.cell)
+            dropLine = { x: it.colX, w: it.colW, y: Math.round(after ? top + it.natural : top) - 1, h: 2 };
+    }
     function dragMove(scenePos) {
         ghostY = ed.mapFromItem(null, scenePos.x, scenePos.y).y - grabOffset;
         const p = list.mapFromItem(null, scenePos.x, scenePos.y);
-        let j = list.indexAt(list.width / 2, list.contentY + p.y);
-        if (j < 0) {
-            j = p.y + list.contentY < 40 ? 0 : blocks.count;
-        } else {
-            const it = list.itemAtIndex(j);
-            if (it && p.y + list.contentY > it.y + it.height / 2)
-                j++;
-        }
-        dropAt = j;
+        land(p.x, p.y + list.contentY);
         // Near the edges the list scrolls
         if (p.y < 30)
             list.contentY = Math.max(list.originY, list.contentY - 12);
@@ -2637,8 +2771,12 @@ FocusScope {
     }
     function dragEnd() {
         ghostUrl = "";
-        if (dropAt >= 0)
-            moveBlocks(selFrom, selTo - selFrom + 1, dropAt);
+        if (dropBeside >= 0)
+            columns.moveBeside(selFrom, selTo - selFrom + 1, dropBeside);
+        else if (dropAt >= 0)
+            moveBlocks(selFrom, selTo - selFrom + 1, dropAt, dropPlaceAt);
+        dropLine = null;
+        dropBeside = -1;
         dragging = false;
         dropAt = -1;
     }
