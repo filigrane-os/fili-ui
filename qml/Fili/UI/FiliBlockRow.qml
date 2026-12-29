@@ -41,7 +41,7 @@ Item {
     readonly property real firstLine: clearance + padTop + (boxed ? box.inner : 0) + metrics.height / 2
 
     // A media or a card under `<!-- fili: float=right -->`: the following blocks run beside it
-    readonly property var placed: kind === "para" && String(model.text).startsWith("<!--") ? JSON.parse(FiliMarkdown.placed(model.text)) : null
+    readonly property var placed: kind === "para" && String(model.text).startsWith("<!-- fili:") ? JSON.parse(FiliMarkdown.placed(model.text)) : null
     readonly property string line: placed ? placed.body : model.text
     readonly property bool sided: placed !== null && placed.side !== ""
     readonly property string side: sided && drawn ? placed.side : ""
@@ -96,6 +96,9 @@ Item {
     readonly property string source: model.text
     onSourceChanged: if (edit.ready && plain() !== source) render()
     onMonoChanged: if (edit.ready) render()
+    // Another theme, or a style that changed
+    readonly property string look: editor.look
+    onLookChanged: if (edit.ready && !mono && source.includes("<!--fili:")) render()
     // The text of the TextEdit as Markdown source (the rich text holds the same characters)
     function plain() {
         if (mono)
@@ -106,7 +109,7 @@ Item {
     function render() {
         const a = edit.selectionStart, b = edit.selectionEnd, p = edit.cursorPosition;
         edit.updating = true;
-        edit.text = mono ? source : FiliMarkdown.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString());
+        edit.text = mono ? source : FiliMarkdown.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString(), editor.look, fontSize);
         edit.rendered = source;
         // A selection keeps the end the cursor was on
         if (a !== b)
@@ -459,7 +462,7 @@ Item {
                             id: preview
                             width: parent.width
                             visible: !row.editing && !row.mono && !row.drawn
-                            text: row.mono || row.drawn ? "" : FiliMarkdown.html(row.line, FiliTheme.accentColor.toString(), row.editor.linkDays)
+                            text: row.mono || row.drawn ? "" : FiliMarkdown.html(row.line, FiliTheme.accentColor.toString(), row.editor.linkDays, row.editor.look, row.fontSize)
                             textFormat: Text.RichText
                             wrapMode: Text.Wrap
                             color: row.textColor

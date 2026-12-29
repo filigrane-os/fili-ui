@@ -1,9 +1,11 @@
 //! The Markdown of the block editor (QML `FiliBlockEditor`): a file as blocks ([`doc`]), its front matter as properties
-//! ([`props`]), what is inserted in it ([`insert`]), and what it sends out ([`export`]: HTML and plain text). Plain Rust; behind the `editor` feature.
+//! ([`props`]), what is inserted in it ([`insert`]), the colours and styles of its text ([`spans`]), and what it sends out
+//! ([`export`]: HTML and plain text). Plain Rust; behind the `editor` feature.
 pub mod doc;
 pub mod export;
 pub mod insert;
 pub mod props;
+pub mod spans;
 
 use std::path::Path;
 

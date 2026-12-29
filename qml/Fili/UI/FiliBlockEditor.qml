@@ -192,6 +192,29 @@ FocusScope {
     function docJson(list, whole) {
         return JSON.stringify({ lead: whole ? meta.lead : "", no_final_newline: whole ? meta.no_final_newline : false, blocks: list });
     }
+    // Coloured text and styles (Fili Layout, `<!--fili: color=red-->text<!--/fili-->`): the colours are those of the theme,
+    // the styles those of the front matter, of the style sheets it names and the built-in ones
+    readonly property var hues: ({ gray: FiliTheme.muted, red: FiliTheme.red, orange: FiliTheme.orange, yellow: FiliTheme.yellow,
+        green: FiliTheme.green, cyan: FiliTheme.cyan, blue: FiliTheme.blue, magenta: FiliTheme.magenta })
+    property var styles: []
+    property string stylesFront: ""
+    readonly property string look: JSON.stringify({
+        hues: Object.keys(hues).reduce((o, h) => Object.assign(o, { [h]: hues[h].toString() }), {}),
+        styles: styles.map(s => [s.name, s.keys])
+    })
+    function readStyles(again) {
+        const front = hasProperties ? blocks.get(0).text : "";
+        if (!again && front === stylesFront)
+            return;
+        stylesFront = front;
+        const sheets = [];
+        for (const link of JSON.parse(FiliMarkdown.sheetLinks(front))) {
+            const file = embedPath(link + ".md");
+            if (file !== "")
+                sheets.push([link, FiliMarkdown.readText(file)]);
+        }
+        styles = JSON.parse(FiliMarkdown.styles(front, JSON.stringify(sheets)));
+    }
     function setFields(i, o) {
         for (const k in o)
             blocks.setProperty(i, k, o[k]);
@@ -244,6 +267,7 @@ FocusScope {
             blocks.append(normalize(b));
         if (blocks.count === 0)
             blocks.append(blank("para"));
+        readStyles(true);
         loaded = true;
         stable = snapshot();
     }
@@ -265,6 +289,7 @@ FocusScope {
             blocks.append(blank("para"));
         error = "";
         current = -1;
+        readStyles(true);
         loaded = true;
         stable = snapshot();
         Qt.callLater(list.positionViewAtBeginning);
@@ -370,6 +395,7 @@ FocusScope {
     }
     // To be written to the file, if there is one
     function touched() {
+        readStyles(false);
         if (!inMemory) {
             pending = true;
             saveTimer.restart();
@@ -451,6 +477,21 @@ FocusScope {
 
     // ---- Changes -----------------------------------------------------------------------------------------
     function typed(i, text, edit) {
+        // Half of a coloured text gone with what was cut: its comments are put right
+        const mended = sourceKinds.indexOf(blocks.get(i).kind) < 0 ? FiliMarkdown.mended(blocks.get(i).text, text) : "";
+        if (mended !== "") {
+            const m = JSON.parse(mended), it = list.itemAtIndex(i);
+            setFields(i, { text: m.text });
+            changed("type", i);
+            // The row still shows what was typed when the text is the one it had
+            Qt.callLater(() => {
+                if (it && it.index === i && blocks.count > i && blocks.get(i).text === m.text) {
+                    it.render();
+                    edit.cursorPosition = Math.min(m.pos, edit.length);
+                }
+            });
+            return;
+        }
         blocks.setProperty(i, "text", text);
         blocks.setProperty(i, "dirty", true);
         if (!shortcut(i, text))
@@ -523,18 +564,20 @@ FocusScope {
             nb.marker = b.marker;
             nb.number = b.kind === "number" ? b.number + 1 : 1;
         }
-        if (pos === 0 && text !== "") {
+        // A coloured text cut in two is coloured on both sides
+        const halves = JSON.parse(FiliMarkdown.cut(text, pos));
+        if (halves[0] === "" && text !== "") {
             // At the start: an empty block above, the cursor stays with the text
             blocks.insert(i, nb);
             changed("struct", i);
             focusBlock(i + 1, 0);
             return true;
         }
-        setFields(i, { text: text.slice(0, pos) });
-        nb.text = text.slice(pos);
+        setFields(i, { text: halves[0] });
+        nb.text = halves[1];
         blocks.insert(i + 1, nb);
         changed("struct", i);
-        focusBlock(i + 1, 0);
+        focusBlock(i + 1, nb.text.match(/^(<!--fili:.*?-->)*/)[0].length);
         return true;
     }
     // Backspace at the start of a block: a list item, heading or quote becomes a paragraph; a paragraph joins the block above
@@ -563,11 +606,11 @@ FocusScope {
             focusBlock(i - 1, -1);
             return true;
         }
-        const len = p.text.length;
-        setFields(i - 1, { text: p.text + b.text });
+        const one = JSON.parse(FiliMarkdown.joined(p.text, b.text));
+        setFields(i - 1, { text: one.text });
         blocks.remove(i);
         changed("struct", i - 1);
-        focusBlock(i - 1, len);
+        focusBlock(i - 1, one.pos);
         return true;
     }
     // Delete at the end of a block: the block below joins it
@@ -580,11 +623,11 @@ FocusScope {
         } else if (sourceKinds.indexOf(n.kind) >= 0) {
             return true;
         } else {
-            const len = b.text.length;
-            setFields(i, { text: b.text + n.text });
+            const one = JSON.parse(FiliMarkdown.joined(b.text, n.text));
+            setFields(i, { text: one.text });
             blocks.remove(i + 1);
             changed("struct", i);
-            focusBlock(i, len);
+            focusBlock(i, one.pos);
             return true;
         }
         changed("struct", i);
@@ -837,6 +880,165 @@ FocusScope {
     function turnEntries() {
         return { id: "turn", label: FiliHost.tr("Turn Into"), children: turnMenu.all.map(x => ({ id: "turn:" + x.id, label: x.label })) };
     }
+    readonly property var hueNames: ({ gray: FiliHost.tr("Gray"), red: FiliHost.tr("Red"), orange: FiliHost.tr("Orange"), yellow: FiliHost.tr("Yellow"),
+        green: FiliHost.tr("Green"), cyan: FiliHost.tr("Cyan"), blue: FiliHost.tr("Blue"), magenta: FiliHost.tr("Magenta") })
+    // What the characters a..b of block i have (a === b: the coloured text around the cursor)
+    function lookAt(i, a, b) {
+        return JSON.parse(FiliMarkdown.lookAt(blocks.get(i).text, a, b, look));
+    }
+    // A colour as the menus show it: the background is the tint drawn behind the text
+    function swatch(key, value) {
+        if (value.startsWith("#"))
+            return value.length === 9 ? "#" + value.slice(7) + value.slice(1, 7) : value;
+        const c = hues[value];
+        return !c ? "" : (key === "fill" ? FiliTheme.alpha(c, 0.24) : c).toString();
+    }
+    // `key`: "color" (of the text) or "fill" (behind it)
+    function colourEntries(key, value) {
+        const own = value.startsWith("#");
+        return Object.keys(hues).map(h => ({ id: key + ":" + h, label: hueNames[h], swatch: swatch(key, h), checked: value === h })).concat([
+            { separator: true },
+            { id: key + ":", label: key === "fill" ? FiliHost.tr("No Background") : FiliHost.tr("Default Colour"), checked: value === "" },
+            { id: key + "-other", label: FiliHost.tr("Other Colour…"), swatch: own ? swatch(key, value) : "", hint: own ? value : "", checked: own }
+        ]);
+    }
+    function styleLabel(s) {
+        const known = { important: FiliHost.tr("Important"), muted: FiliHost.tr("Muted"), boxed: FiliHost.tr("Boxed"), quiet: FiliHost.tr("Quiet"), caption: FiliHost.tr("Caption") };
+        const words = s.name.replace(/-/g, " ");
+        return known[s.name] || words.charAt(0).toUpperCase() + words.slice(1);
+    }
+    function styleEntries(now) {
+        const list = styles.filter(s => s.text.length > 0).map(s => {
+            const value = key => (s.text.find(k => k[0] === key) || ["", [""]])[1][0];
+            const text = value("color"), fill = value("fill");
+            return { id: "style:" + s.name, label: styleLabel(s), swatch: text !== "" ? swatch("color", text) : swatch("fill", fill), checked: now.style === s.name };
+        });
+        return list.concat([
+            { separator: true },
+            { id: "style:", label: FiliHost.tr("No Style"), checked: now.style === "" },
+            { id: "style-new", label: FiliHost.tr("New Style from Selection…"), enabled: now.keys.length > 0 }
+        ]);
+    }
+    function lookEntries(i, a, b) {
+        const now = lookAt(i, a, b);
+        return [
+            { id: "colour", label: FiliHost.tr("Text Colour"), enabled: now.ok, children: colourEntries("color", now.color) },
+            { id: "fill", label: FiliHost.tr("Background"), enabled: now.ok, children: colourEntries("fill", now.fill) },
+            { id: "style", label: FiliHost.tr("Style"), enabled: now.ok, children: styleEntries(now) }
+        ];
+    }
+    // `key`: "color", "fill" or "style"; an empty value takes it away. One undo step
+    function setLook(i, a, b, key, value) {
+        const text = blocks.get(i).text;
+        const made = FiliMarkdown.colour(text, a, b, key, value, look);
+        if (made === "")
+            return false;
+        const m = JSON.parse(made);
+        if (m.text !== text) {
+            setFields(i, { text: m.text });
+            changed("struct", i);
+        }
+        selectText(i, a === b ? m.b : m.a, m.b);
+        return true;
+    }
+    function selectText(i, a, b) {
+        const uid = blocks.get(i).uid;
+        focusBlock(i, b);
+        Qt.callLater(() => {
+            const at = indexOfUid(uid), it = at >= 0 ? list.itemAtIndex(at) : null;
+            if (it)
+                it.editItem.select(a, b);
+        });
+    }
+    // The menu of the application: the colours or the styles (`what`: "colour", "style") of the selection
+    function openLookMenu(what) {
+        const edit = currentEdit();
+        if (!edit || sourceKinds.indexOf(blocks.get(current).kind) >= 0)
+            return false;
+        const a = edit.selectionStart, b = edit.selectionEnd;
+        const list = lookList(what, current, a, b);
+        if (!list)
+            return false;
+        menuTarget = { i: current, a: a, b: b, p: edit.cursorPosition };
+        menuRow = current;
+        const p = cursorPoint(current, a);
+        contextMenu.open(p.x, p.y, list);
+        return true;
+    }
+    function lookList(what, i, a, b) {
+        const now = lookAt(i, a, b);
+        if (!now.ok)
+            return null;
+        if (what === "style")
+            return styleEntries(now);
+        return colourEntries("color", now.color).concat([{ separator: true },
+            { id: "fill", label: FiliHost.tr("Background"), children: colourEntries("fill", now.fill) }]);
+    }
+    // An exact colour, or the name of a new style, for the characters a..b of block i
+    property var valueFor: null
+    function openValueField(i, a, b, what) {
+        pendingFocus = null;
+        const now = lookAt(i, a, b);
+        const own = what === "fill" ? now.fill : now.color;
+        valueFor = { uid: blocks.get(i).uid, a: a, b: b, what: what, keys: now.keys, base: now.style };
+        menuRow = -1;
+        const p = cursorPoint(i, a);
+        valueField.open(p.x, p.y, what !== "style" && own.startsWith("#") ? own : "");
+    }
+    // "f80", "#FF8800" → "#ff8800", "" when it is not a colour
+    function exactColour(typed) {
+        const m = typed.toLowerCase().match(/^#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/);
+        return !m ? "" : "#" + (m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1]);
+    }
+    function styleProblem(typed) {
+        const name = FiliMarkdown.styleName(typed);
+        if (name === "")
+            return FiliHost.tr("Start with a letter");
+        return styles.some(s => s.name === name) ? FiliHost.tr("This style exists already") : "";
+    }
+    // The look of the selection becomes a style of this document, and the selection takes it: one undo step
+    function defineStyle(i, a, b, typed, base, keys) {
+        const name = FiliMarkdown.styleName(typed);
+        const front = FiliMarkdown.defineStyle(hasProperties ? blocks.get(0).text : "", name, base, JSON.stringify(keys));
+        if (front === "")
+            return false;
+        if (hasProperties) {
+            setFields(0, { text: front });
+        } else {
+            blocks.insert(0, Object.assign(blank("front"), { text: front }));
+            i++;
+        }
+        readStyles(false);
+        const made = FiliMarkdown.colour(blocks.get(i).text, a, b, "style", name, look);
+        const m = made !== "" ? JSON.parse(made) : { text: blocks.get(i).text, a: a, b: b };
+        setFields(i, { text: m.text });
+        current = i;
+        changed("struct", i);
+        selectText(i, m.a, m.b);
+        return true;
+    }
+    FiliValueField {
+        id: valueField
+        readonly property bool named: ed.valueFor !== null && ed.valueFor.what === "style"
+        placeholder: named ? FiliHost.tr("Name of the style") : FiliHost.tr("Colour (#ff8800)")
+        action: named ? FiliHost.tr("Add Style") : FiliHost.tr("Apply")
+        check: typed => named ? ed.styleProblem(typed) : ed.exactColour(typed) === "" ? FiliHost.tr("Six digits or letters a to f") : ""
+        onAccepted: value => {
+            const t = ed.valueFor, i = t ? ed.indexOfUid(t.uid) : -1;
+            if (i < 0)
+                return;
+            if (t.what === "style")
+                ed.defineStyle(i, t.a, t.b, value, t.base, t.keys);
+            else
+                ed.setLook(i, t.a, t.b, t.what, ed.exactColour(value));
+        }
+        onClosed: {
+            const t = ed.valueFor, i = t ? ed.indexOfUid(t.uid) : -1;
+            if (i >= 0)
+                ed.selectText(i, t.a, t.b);
+        }
+    }
+    readonly property alias valueCard: valueField
     function textEntries(i, selected) {
         const list = [
             { id: "cut", label: FiliHost.tr("Cut"), hint: "Ctrl+X", enabled: selected },
@@ -850,6 +1052,7 @@ FocusScope {
                     { id: "mark:**", label: FiliHost.tr("Bold") }, { id: "mark:_", label: FiliHost.tr("Italic") },
                     { id: "mark:~~", label: FiliHost.tr("Strikethrough") }, { id: "mark:==", label: FiliHost.tr("Highlight") },
                     { id: "mark:`", label: FiliHost.tr("Inline Code") }] },
+                ...lookEntries(i, menuTarget.a, menuTarget.b),
                 { id: "link", label: FiliHost.tr("Add Link") }, { id: "note-link", label: FiliHost.tr("Link to a Note") });
         list.push(turnEntries(), { id: "table", label: FiliHost.tr("Insert Table") }, { separator: true },
             { id: "duplicate", label: FiliHost.tr("Duplicate Block") },
@@ -946,6 +1149,11 @@ FocusScope {
             wrapInline(edit, id.slice(5));
         } else if (id === "clear" || id.startsWith("case:")) {
             rewriteSelection(t.i, t.a, t.b, id);
+        } else if (/^(color|fill|style):/.test(id)) {
+            const cut = id.indexOf(":");
+            setLook(t.i, t.a, t.b, id.slice(0, cut), id.slice(cut + 1));
+        } else if (/^(color|fill)-other$|^style-new$/.test(id)) {
+            openValueField(t.i, t.a, t.b, id.split("-")[0]);
         } else if (id === "link") {
             openLinkField(t.i, t.a, t.b);
         } else if (id === "note-link") {
@@ -1073,7 +1281,7 @@ FocusScope {
     function menuClosed() {
         if (contextMenu.visible)
             return;
-        if (linkField.visible) {
+        if (linkField.visible || valueField.visible) {
             menuRow = -1;
             return;
         }
@@ -1373,7 +1581,7 @@ FocusScope {
     function rewriteSelection(i, a, b, how) {
         if (a === b)
             return;
-        const made = JSON.parse(FiliMarkdown.rewrite(blocks.get(i).text, a, b, how));
+        const made = JSON.parse(FiliMarkdown.rewrite(blocks.get(i).text, a, b, how, look));
         if (made.text === blocks.get(i).text)
             return;
         setFields(i, { text: made.text });
@@ -1393,12 +1601,13 @@ FocusScope {
     readonly property alias selectionBar: selBar
     readonly property alias menu: contextMenu
     function selectionMoved(i, edit) {
-        const on = edit.activeFocus && edit.selectionStart !== edit.selectionEnd && i < blocks.count
+        const on = edit.activeFocus && edit.selectionStart !== edit.selectionEnd && i >= 0 && i < blocks.count
             && sourceKinds.indexOf(blocks.get(i).kind) < 0;
         if (on) {
             textSel = { i: i, a: edit.selectionStart, b: edit.selectionEnd };
             Qt.callLater(placeBar);
-        } else if (textSel && textSel.i === i) {
+        } else if (textSel && (textSel.i === i || i < 0)) {
+            // -1: its row is going away
             textSel = null;
             turnMenu.visible = false;
         }
@@ -1423,7 +1632,11 @@ FocusScope {
     // The marks around the selection, shown pressed
     function marksOn(s) {
         const it = s ? list.itemAtIndex(s.i) : null;
-        return it ? ["**", "_", "~~", "==", "`"].filter(m => marked(it.editItem, s.a, s.b, m)).map(m => "mark:" + m) : [];
+        if (!it)
+            return [];
+        const now = lookAt(s.i, s.a, s.b);
+        return ["**", "_", "~~", "==", "`"].filter(m => marked(it.editItem, s.a, s.b, m)).map(m => "mark:" + m)
+            .concat(now.color + now.fill !== "" ? ["colour"] : [], now.style !== "" ? ["style"] : []);
     }
     function runBar(id, item) {
         const s = textSel;
@@ -1453,6 +1666,14 @@ FocusScope {
             menuRow = s.i;
             contextMenu.open(under.x, under.y, [{ id: "case:upper", label: FiliHost.tr("UPPERCASE") },
                 { id: "case:lower", label: FiliHost.tr("lowercase") }, { id: "case:title", label: FiliHost.tr("Title Case") }]);
+            return;
+        }
+        if (id === "colour" || id === "style") {
+            const entries = lookList(id, s.i, s.a, s.b);
+            if (entries) {
+                menuRow = s.i;
+                contextMenu.open(under.x, under.y, entries);
+            }
             return;
         }
         runContext(id);

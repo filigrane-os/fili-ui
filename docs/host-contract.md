@@ -74,13 +74,18 @@ interface thread). A ticket of a note that was closed does nothing. One line of 
 and several lines are blocks of their own. Links with a scheme of the host (`agenda:`, `conversation:`) arrive in
 `openLink`.
 
-Menu commands: `undo`, `redo`, `format(mark)`, `addLink`, `moveCurrent(-1|1)`, `duplicateCurrent`, `addProperty`.
+Menu commands: `undo`, `redo`, `format(mark)`, `openLookMenu("colour"|"style")`, `addLink`, `moveCurrent(-1|1)`, `duplicateCurrent`, `addProperty`.
+
+**Coloured text and styles** are written as in Fili Layout: `<!--fili: color=red-->text<!--/fili-->`, `<!--fili: .late-->`.
+The colours are those of the theme; the styles come from `fili.define` in the front matter, from the notes linked by
+`fili.styles` (looked up with `resolveFile("<name>.md")`) and from the built-in ones. A host that reads the text itself
+(excerpt, search, titles) takes the comments out with `fili_ui::markdown::spans::stripped`.
 
 **Without a file** (a message being written): `openText(markdown)`, `text()`, `edited()`; set `showTitle: false`.
 
 **Sending the content**: the source is always Markdown, the output format is a conversion at the end,
 `fili_ui::markdown::export::export(markdown, base)` in Rust or `FiliMarkdown.convert(markdown, base)` in QML. It returns
-`html` (styles in the tags), `text` (clean Markdown, for `text/plain`) and `attachments` (local images, referred to by
+`html` (styles in the tags), `text` (clean Markdown without the colours, for `text/plain`) and `attachments` (local images, referred to by
 `cid:`). Front matter, `%% comments %%`, local paths and the address behind a mention are left out. The host shows the
 attachments before sending. A received HTML message to quote, or a signature, is appended after the conversion, never
 edited here.

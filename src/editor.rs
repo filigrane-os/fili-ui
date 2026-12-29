@@ -1,4 +1,5 @@
 // The Rust side of FiliBlockEditor: the QML singleton `FiliMarkdown` (module Fili.UI).
+use crate::markdown::spans::{self, Change, Look};
 use crate::markdown::{doc, export, insert, props, write_atomic};
 use cxx_qt_lib::QString;
 use std::{
@@ -50,20 +51,81 @@ pub mod qobject {
         fn markdown(self: &FiliMarkdown, json: &QString) -> QString;
         #[qinvokable]
         fn blocks(self: &FiliMarkdown, markdown: &QString) -> QString;
-        // The block being edited: its source, marks greyed
+        // The block being edited: its source, marks greyed. `look`: the colours and the styles of coloured text
+        // (spans::Look), `size`: the pixels of the letters of the block
         #[qinvokable]
         fn highlight(
             self: &FiliMarkdown,
             text: &QString,
             accent: &QString,
             muted: &QString,
+            look: &QString,
+            size: i32,
         ) -> QString;
         // The other blocks, as rich text; `days`: a date is a link ("date:YYYY-MM-DD")
         #[qinvokable]
-        fn html(self: &FiliMarkdown, text: &QString, accent: &QString, days: bool) -> QString;
+        fn html(
+            self: &FiliMarkdown,
+            text: &QString,
+            accent: &QString,
+            days: bool,
+            look: &QString,
+            size: i32,
+        ) -> QString;
         // A selection cleared of its marks or recased (doc::rewrite): JSON {text, a, b}
         #[qinvokable]
-        fn rewrite(self: &FiliMarkdown, text: &QString, a: i32, b: i32, how: &QString) -> QString;
+        fn rewrite(
+            self: &FiliMarkdown,
+            text: &QString,
+            a: i32,
+            b: i32,
+            how: &QString,
+            look: &QString,
+        ) -> QString;
+        // A selection given a "color", a "fill" or a "style" (`value` empty: taken away): JSON {text, a, b}, "" when
+        // nothing there can have one; and what it has now, JSON (spans::State)
+        #[qinvokable]
+        fn colour(
+            self: &FiliMarkdown,
+            text: &QString,
+            a: i32,
+            b: i32,
+            key: &QString,
+            value: &QString,
+            look: &QString,
+        ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "lookAt"]
+        fn look_at(self: &FiliMarkdown, text: &QString, a: i32, b: i32, look: &QString) -> QString;
+        // The two halves of a text cut at `pos`, JSON [before, after]: coloured text stays so in both
+        #[qinvokable]
+        fn cut(self: &FiliMarkdown, text: &QString, pos: i32) -> QString;
+        // Two texts one after the other, JSON {text, pos}: `pos`, where the second starts
+        #[qinvokable]
+        fn joined(self: &FiliMarkdown, first: &QString, second: &QString) -> QString;
+        // After some typing: JSON {text, pos} when it broke the comments of coloured text, "" else
+        #[qinvokable]
+        fn mended(self: &FiliMarkdown, old: &QString, new_text: &QString) -> QString;
+        // The styles of a document, from its front matter and its style sheets (JSON [[link, text]…]): JSON [spans::Known];
+        // the names of those sheets; the front matter with one more style (`keys`: JSON), "" when it cannot be written
+        #[qinvokable]
+        fn styles(self: &FiliMarkdown, front: &QString, sheets: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "sheetLinks"]
+        fn sheet_links(self: &FiliMarkdown, front: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "defineStyle"]
+        fn define_style(
+            self: &FiliMarkdown,
+            front: &QString,
+            name: &QString,
+            base: &QString,
+            keys: &QString,
+        ) -> QString;
+        // What was typed as the name of a style ("En retard" → "en-retard"), "" when it cannot be one
+        #[qinvokable]
+        #[cxx_name = "styleName"]
+        fn style_name(self: &FiliMarkdown, typed: &QString) -> QString;
         // The address a piece of text is, when it is only a web address ("" else); `[title](address)`
         #[qinvokable]
         #[cxx_name = "webAddress"]
@@ -108,6 +170,24 @@ pub struct FiliMarkdownRust;
 
 fn doc_of(json: &QString) -> Result<doc::Doc, String> {
     serde_json::from_str(&json.to_string()).map_err(|e| e.to_string())
+}
+
+/// Read only when the text needs it: this runs on every key press
+fn look_for(text: &str, look: &QString) -> Look {
+    if spans::any(text) {
+        Look::from_json(&look.to_string())
+    } else {
+        Look::default()
+    }
+}
+
+fn units(n: i32) -> usize {
+    usize::try_from(n).unwrap_or(0)
+}
+
+fn selection(text: &str, a: i32, b: i32) -> (usize, usize) {
+    let (a, b) = (units(a), units(b.max(a)));
+    (spans::byte_at(text, a), spans::byte_at(text, b))
 }
 
 // The invokables of the QML object: the model lives in the arguments, `self` is only how QML reaches them
@@ -190,30 +270,142 @@ impl qobject::FiliMarkdown {
         QString::from(&serde_json::to_string(&d.blocks).unwrap_or_default())
     }
 
-    pub fn highlight(&self, text: &QString, accent: &QString, muted: &QString) -> QString {
+    pub fn highlight(
+        &self,
+        text: &QString,
+        accent: &QString,
+        muted: &QString,
+        look: &QString,
+        size: i32,
+    ) -> QString {
+        let text = text.to_string();
+        let look = look_for(&text, look);
         QString::from(&doc::highlight(
-            &text.to_string(),
+            &text,
             &accent.to_string(),
             &muted.to_string(),
+            &look,
+            size.unsigned_abs(),
         ))
     }
 
-    pub fn html(&self, text: &QString, accent: &QString, days: bool) -> QString {
+    pub fn html(
+        &self,
+        text: &QString,
+        accent: &QString,
+        days: bool,
+        look: &QString,
+        size: i32,
+    ) -> QString {
+        let text = text.to_string();
+        let look = look_for(&text, look);
         QString::from(&doc::inline_html(
-            &text.to_string(),
+            &text,
             &accent.to_string(),
             days,
+            &look,
+            size.unsigned_abs(),
         ))
     }
 
-    pub fn rewrite(&self, text: &QString, a: i32, b: i32, how: &QString) -> QString {
-        let (text, a, b) = doc::rewrite(
-            &text.to_string(),
-            usize::try_from(a.max(0)).unwrap_or(0),
-            usize::try_from(b.max(a).max(0)).unwrap_or(0),
-            &how.to_string(),
-        );
+    pub fn rewrite(
+        &self,
+        text: &QString,
+        a: i32,
+        b: i32,
+        how: &QString,
+        look: &QString,
+    ) -> QString {
+        let text = text.to_string();
+        let look = look_for(&text, look);
+        let (text, a, b) = doc::rewrite(&text, units(a), units(b.max(a)), &how.to_string(), &look);
         QString::from(&serde_json::json!({ "text": text, "a": a, "b": b }).to_string())
+    }
+
+    pub fn colour(
+        &self,
+        text: &QString,
+        a: i32,
+        b: i32,
+        key: &QString,
+        value: &QString,
+        look: &QString,
+    ) -> QString {
+        let (text, key, value) = (text.to_string(), key.to_string(), value.to_string());
+        let value = (!value.is_empty()).then_some(value.as_str());
+        let change = match key.as_str() {
+            "style" => Change::Style(value),
+            key => Change::Key(key, value),
+        };
+        let look = Look::from_json(&look.to_string());
+        let (from, to) = selection(&text, a, b);
+        let made = spans::apply(&text, from, to, change, &look).map(|d| {
+            let (a, b) = (spans::units_at(&d.text, d.a), spans::units_at(&d.text, d.b));
+            serde_json::json!({ "text": d.text, "a": a, "b": b }).to_string()
+        });
+        QString::from(&made.unwrap_or_default())
+    }
+
+    pub fn look_at(&self, text: &QString, a: i32, b: i32, look: &QString) -> QString {
+        let text = text.to_string();
+        let (from, to) = selection(&text, a, b);
+        let state = spans::state(&text, from, to, &Look::from_json(&look.to_string()));
+        QString::from(&serde_json::to_string(&state).unwrap_or_default())
+    }
+
+    pub fn cut(&self, text: &QString, pos: i32) -> QString {
+        let text = text.to_string();
+        let halves = spans::cut(&text, spans::byte_at(&text, units(pos)));
+        QString::from(&serde_json::to_string(&halves).unwrap_or_default())
+    }
+
+    pub fn joined(&self, first: &QString, second: &QString) -> QString {
+        let (text, at) = spans::joined(&first.to_string(), &second.to_string());
+        let json = serde_json::json!({ "pos": spans::units_at(&text, at), "text": text });
+        QString::from(&json.to_string())
+    }
+
+    pub fn mended(&self, old: &QString, new_text: &QString) -> QString {
+        let made = spans::mended(&old.to_string(), &new_text.to_string()).map(|(text, at)| {
+            serde_json::json!({ "pos": spans::units_at(&text, at), "text": text }).to_string()
+        });
+        QString::from(&made.unwrap_or_default())
+    }
+
+    pub fn styles(&self, front: &QString, sheets: &QString) -> QString {
+        let sheets: Vec<(String, String)> =
+            serde_json::from_str(&sheets.to_string()).unwrap_or_default();
+        let known = spans::known(&front.to_string(), &sheets);
+        QString::from(&serde_json::to_string(&known).unwrap_or_default())
+    }
+
+    pub fn sheet_links(&self, front: &QString) -> QString {
+        let links = spans::sheet_links(&front.to_string());
+        QString::from(&serde_json::to_string(&links).unwrap_or_default())
+    }
+
+    pub fn define_style(
+        &self,
+        front: &QString,
+        name: &QString,
+        base: &QString,
+        keys: &QString,
+    ) -> QString {
+        let made = serde_json::from_str(&keys.to_string())
+            .ok()
+            .and_then(|keys| {
+                spans::defined(
+                    &front.to_string(),
+                    &name.to_string(),
+                    &base.to_string(),
+                    keys,
+                )
+            });
+        QString::from(&made.unwrap_or_default())
+    }
+
+    pub fn style_name(&self, typed: &QString) -> QString {
+        QString::from(&spans::style_name(&typed.to_string()))
     }
 
     pub fn resized(&self, line: &QString, width: i32, height: i32) -> QString {

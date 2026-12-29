@@ -51,8 +51,14 @@ Item {
     }
     function step(delta) {
         if (subOpen) {
-            const n = items[current].children.length;
-            subCurrent = (subCurrent + delta + n) % n;
+            const list = items[current].children, n = list.length;
+            for (let k = 0, i = subCurrent; k < n; k++) {
+                i = (i + delta + n) % n;
+                if (list[i].separator || list[i].enabled === false)
+                    continue;
+                subCurrent = i;
+                break;
+            }
             return;
         }
         let i = current;
@@ -222,7 +228,7 @@ Item {
         // On the right of the menu; against the right edge of the window, on its left (never over the menu: the pointer could
         // not reach the other entries)
         x: panel.x + panel.width - 2 + width <= menu.width - FiliTheme.space1 ? panel.x + panel.width - 2 : Math.max(FiliTheme.space1, panel.x - width + 2)
-        y: Math.min(panel.y + FiliTheme.space1 + menu.current * menu.itemHeight, menu.height - height - FiliTheme.space1)
+        y: Math.min(panel.y + FiliTheme.space1 + menu.items.slice(0, Math.max(0, menu.current)).reduce((a, i) => a + (i.separator ? 9 : menu.itemHeight), 0), menu.height - height - FiliTheme.space1)
         onHovered: i => menu.subCurrent = i
         onChosen: i => menu.pick(model[i])
     }

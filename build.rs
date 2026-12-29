@@ -105,6 +105,7 @@ fn main() {
         "FiliBlockTable",
         "FiliSelectionBar",
         "FiliLinkField",
+        "FiliValueField",
         "FiliInsertPicker",
         "FiliEmbed",
         "FiliLinkCard",

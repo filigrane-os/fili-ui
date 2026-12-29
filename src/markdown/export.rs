@@ -1,6 +1,7 @@
 //! Markdown to what leaves the machine: HTML with its styles in the tags (a mail), and clean Markdown as the plain text
 //! version. What belongs to the user's notes never goes out: front matter, `%% comments %%`, HTML comments, local paths,
 //! the address behind a mention. Local images become attachments (`cid:`), which the host must show before sending.
+use super::spans::{self, Target};
 use comrak::nodes::{AstNode, NodeValue};
 use comrak::{Arena, Options, format_commonmark, format_html, parse_document};
 use serde::Serialize;
@@ -26,22 +27,28 @@ pub struct Attachment {
 
 /// `base`: the folder relative image paths start from; without it they are left out.
 pub fn export(markdown: &str, base: Option<&Path>) -> Export {
-    let source = obsidian(markdown);
+    let source = spans::guarded(&obsidian(markdown));
+    // The style sheets are notes beside this one
+    let look = spans::look_of(markdown, &|link| {
+        std::fs::read_to_string(base?.join(format!("{link}.md"))).ok()
+    });
     let options = options();
     let mut attachments = Vec::new();
 
     let arena = Arena::new();
     let root = parse_document(&arena, &source, &options);
     clean(root, base, &mut attachments);
+    let coloured = spans::undress(root, &look, Target::Web);
     let mut text = String::new();
     // Writing to a String does not fail
     let _ = format_commonmark(root, &options, &mut text);
-    let text = unescape(&text);
+    let text = unescape(&text).replace(spans::GUARD, "");
+    spans::wrap(&arena, coloured);
     let mut html = String::new();
     let _ = format_html(root, &options, &mut html);
 
     Export {
-        html: styled(&html),
+        html: styled(&html.replace(spans::GUARD, "")),
         text,
         attachments,
     }
@@ -346,7 +353,8 @@ fn clean<'a>(root: &'a AstNode<'a>, base: Option<&Path>, attachments: &mut Vec<A
         let change = match &node.data.borrow().value {
             NodeValue::FrontMatter(_) => Change::Drop,
             NodeValue::HtmlBlock(h) if h.literal.trim_start().starts_with("<!--") => Change::Drop,
-            NodeValue::HtmlInline(h) if h.starts_with("<!--") => Change::Drop,
+            // Those of coloured text go after: `spans::undress`
+            NodeValue::HtmlInline(h) if h.starts_with("<!--") && !spans::any(h) => Change::Drop,
             NodeValue::WikiLink(w) => {
                 if node.first_child().is_some() && plain(node) != w.url {
                     Change::Unwrap
@@ -459,6 +467,19 @@ mod tests {
                 "{s:?} in the text of {markdown:?}: {text}"
             );
         }
+    }
+
+    #[test]
+    fn colours_and_styles_go_out_readable_on_white() {
+        let (html, text) = both(
+            "---\nfili:\n  define:\n    late: { color: red, weight: bold }\n---\n\n<!--fili: .late-->a<!--/fili--> b\n\n- <!--fili: fill=yellow-->[[x|c]]<!--/fili-->\n",
+        );
+        assert!(html.contains("<p><span style=\"color:#c62828;font-weight:700;\">a</span> b</p>"), "{html}");
+        assert!(html.contains("<span style=\"background-color:#fff4c2;\">c</span>"), "{html}");
+        assert_eq!(text, "a b\n\n- c\n");
+        absent("<!--fili: hidden words-->a<!--/fili-->\n", &["hidden", "fili"]);
+        let (_, text) = both("```\n<!--fili: color=red-->\n```\n");
+        assert_eq!(text, "```\n<!--fili: color=red-->\n```\n");
     }
 
     #[test]

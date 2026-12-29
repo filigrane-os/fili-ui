@@ -5,6 +5,7 @@
 //
 // Kinds: front (front matter, kept as source), heading, para, bullet, number, todo, quote, callout, code, rule, table (kept
 // as source). Every block ends with a newline; `blanks` counts the empty lines after it (-1: chosen when written).
+use super::spans::{self, Look, Target};
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 
@@ -522,44 +523,37 @@ fn joins(b: &Block, next: &Block) -> bool {
 /// A selection of the text of a block rewritten: `how` is "clear" (without its marks and links, those around it too),
 /// "case:upper", "case:lower" or "case:title" (the address of a link keeps its letters). `a`, `b` and the returned
 /// selection count UTF-16 units, as a Qt text field does.
-pub fn rewrite(text: &str, a: usize, b: usize, how: &str) -> (String, usize, usize) {
-    let byte = |units: usize| {
-        let mut n = 0;
-        text.char_indices()
-            .find(|(_, c)| {
-                let here = n >= units;
-                n += c.len_utf16();
-                here
-            })
-            .map_or(text.len(), |(i, _)| i)
-    };
-    let (mut from, mut to) = (byte(a), byte(b));
-    if how == "clear" {
-        from = text[..from]
-            .trim_end_matches(['*', '_', '~', '=', '`', '['])
-            .len();
-        to = text.len()
-            - text[to..]
-                .trim_start_matches(['*', '_', '~', '=', '`', ']'])
-                .len();
+pub fn rewrite(text: &str, a: usize, b: usize, how: &str, look: &Look) -> (String, usize, usize) {
+    let mut text = text.to_string();
+    let (mut from, mut to) = (spans::byte_at(&text, a), spans::byte_at(&text, b));
+    let made = if how == "clear" {
+        let marks = |r: std::ops::Range<usize>| {
+            let before = text[..r.start].trim_end_matches(['*', '_', '~', '=', '`', '[']);
+            let after = text[r.end..].trim_start_matches(['*', '_', '~', '=', '`', ']']);
+            before.len()..text.len() - after.len()
+        };
+        let wide = spans::widened(&text, from..to, marks);
+        let done = spans::cleared(&text, wide.start, wide.end, look);
+        (text, from, to) = (done.text, done.a, done.b);
         if text[..to].ends_with(']') && text[to..].starts_with('(') {
             to += text[to..].find(')').map_or(0, |end| end + 1);
         }
-    }
-    let part = &text[from..to];
-    let made = if how == "clear" { clear_marks(part) } else {
-        let mut out = String::new();
-        let mut rest = part;
-        while let Some(link) = rest.find("](") {
-            let end = rest[link..].find(')').map_or(rest.len(), |e| link + e + 1);
-            out.push_str(&recase(&rest[..link], how));
-            out.push_str(&rest[link..end]);
-            rest = &rest[end..];
-        }
-        out.push_str(&recase(rest, how));
-        out
+        clear_marks(&text[from..to])
+    } else {
+        spans::between(&text, from..to, |part| {
+            let mut out = String::new();
+            let mut rest = part;
+            while let Some(link) = rest.find("](") {
+                let end = rest[link..].find(')').map_or(rest.len(), |e| link + e + 1);
+                out.push_str(&recase(&rest[..link], how));
+                out.push_str(&rest[link..end]);
+                rest = &rest[end..];
+            }
+            out.push_str(&recase(rest, how));
+            out
+        })
     };
-    let start = text[..from].encode_utf16().count();
+    let start = spans::units_at(&text, from);
     let end = start + made.encode_utf16().count();
     (
         format!("{}{made}{}", &text[..from], &text[to..]),
@@ -633,13 +627,20 @@ fn clear_marks(s: &str) -> String {
 }
 
 /// Inline Markdown of a block as the rich text a Qt Text item shows (the subset of HTML it knows): emphasis, strike, code,
-/// links and `[[wikilinks]]`, `==highlight==`, `#tags` in the accent colour. Hard breaks as Obsidian shows them.
-pub fn inline_html(text: &str, accent: &str, days: bool) -> String {
+/// links and `[[wikilinks]]`, `==highlight==`, `#tags` in the accent colour, coloured and styled text (`size`: pixels of the
+/// letters). Hard breaks as Obsidian shows them.
+pub fn inline_html(text: &str, accent: &str, days: bool, look: &Look, size: u32) -> String {
     let o = inline_options();
     let (escaped, _) = escape_block_marker(text);
     // comrak drops `file:` addresses; the editor gives them their name back when clicked
     let escaped = escaped.replace("](file:", "](localfile:");
-    let html = comrak::markdown_to_html(&escaped, &o);
+    let arena = comrak::Arena::new();
+    let root = comrak::parse_document(&arena, &spans::guarded(&escaped), &o);
+    spans::wrap(&arena, spans::undress(root, look, Target::Qt(size)));
+    let mut html = String::new();
+    // Writing to a String does not fail
+    let _ = comrak::format_html(root, &o, &mut html);
+    let html = html.replace(spans::GUARD, "");
     let html = html
         .trim_end()
         .trim_start_matches("<p>")
@@ -662,9 +663,11 @@ fn mentions(html: &str) -> String {
     for part in parts {
         out.push_str("<a href=\"");
         let mention = (part.starts_with("mailto:") || part.starts_with("tel:"))
-            && part
-                .find("\">")
-                .is_some_and(|i| part[i + 2..].starts_with('@'));
+            && part.split_once("\">").is_some_and(|(_, label)| {
+                // The name may be coloured
+                let coloured = label.strip_prefix("<span ").and_then(|l| l.split_once('>'));
+                coloured.map_or(label, |(_, name)| name).starts_with('@')
+            });
         if mention {
             out.push_str("person:");
         }
@@ -739,16 +742,29 @@ struct Style {
     mark: bool,
     marker: bool,
     tag: bool,
+    /// The comment of a span
+    comment: bool,
+    /// The look of the spans over it, by its place in their list (0: none)
+    look: usize,
 }
 
 /// Inline Markdown of the block being edited as rich text that keeps every character where it is (one character of the
 /// rich text for one of the source, a paragraph per line): emphasis, strike, code, links show as they will look, their
-/// marks (`**`, `_`, backticks, brackets) stay, greyed. The cursor positions of the `TextEdit` are those of the source.
+/// marks (`**`, `_`, backticks, brackets) stay, greyed; the comments around coloured text too, small. The cursor positions of the `TextEdit` are those of the source.
 // One walk of the inline tree then one of the characters; s, e, k, n, o are start/end/index/node/options
 #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
-pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
+pub fn highlight(text: &str, accent: &str, muted: &str, look: &Look, size: u32) -> String {
     use comrak::nodes::NodeValue as V;
-    let (src, shift) = escape_block_marker(text);
+    let (escaped, shift) = escape_block_marker(text);
+    // What is put in each line to be read as it is shown: the byte column and the length (never two in a line)
+    let mut added: Vec<Option<(usize, usize)>> = escaped
+        .split('\n')
+        .map(|l| spans::guard_at(l).map(|c| (c, spans::GUARD.len_utf8())))
+        .collect();
+    if let Some(k) = shift {
+        added[0] = Some((k, 1));
+    }
+    let src = spans::guarded(&escaped);
     let starts: Vec<usize> = std::iter::once(0)
         .chain(text.match_indices('\n').map(|(i, _)| i + 1))
         .collect();
@@ -760,14 +776,12 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
     // Byte offset in `text` of a 1-based line and byte column of `src`
     let at = |line: usize, col: usize| -> Option<usize> {
         let mut c = col.checked_sub(1)?;
-        if line == 1
-            && let Some(k) = shift
-        {
-            if c == k {
+        if let Some((k, len)) = added.get(line - 1).copied().flatten() {
+            if (k..k + len).contains(&c) {
                 return None;
             }
             if c > k {
-                c -= 1;
+                c -= len;
             }
         }
         Some(starts.get(line.checked_sub(1)?)? + c)
@@ -775,7 +789,8 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
     let range = |n: &comrak::nodes::AstNode| -> Option<(usize, usize)> {
         let sp = n.data().sourcepos;
         let s = at(sp.start.line, sp.start.column)
-            .or_else(|| at(sp.start.line, sp.start.column + 1))?;
+            .or_else(|| at(sp.start.line, sp.start.column + 1))
+            .or_else(|| at(sp.start.line, sp.start.column + spans::GUARD.len_utf8()))?;
         let mut e = at(sp.end.line, sp.end.column)? + 1;
         while e < text.len() && !text.is_char_boundary(e) {
             e += 1;
@@ -840,8 +855,21 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
         }
         i += 1;
     }
+    let (covers, looks) = spans::covers(text, look, size);
+    for (r, cover) in covers {
+        for x in &mut st[r] {
+            match cover {
+                spans::Cover::Comment => x.comment = true,
+                spans::Cover::Text(n) => x.look = n,
+            }
+        }
+    }
     let css = |s: &Style| -> String {
-        let mut c = String::new();
+        if s.comment {
+            return format!("color:{muted};font-size:9px;");
+        }
+        let mut c = looks[s.look].clone();
+        let coloured = c.starts_with("color:") || c.contains(";color:");
         if s.bold {
             c.push_str("font-weight:600;");
         }
@@ -859,7 +887,7 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
         }
         if s.marker {
             let _ = write!(c, "color:{muted};");
-        } else if s.link || s.tag {
+        } else if (s.link || s.tag) && !coloured {
             let _ = write!(c, "color:{accent};");
         }
         c
@@ -964,6 +992,46 @@ fn tags(html: &str, accent: &str, days: bool) -> String {
 mod tests {
     use super::*;
 
+    fn look() -> Look {
+        Look::from_json(r##"{"hues":{"red":"#ff0000"},"styles":[["big",[["size",["xl"]],["weight",["bold"]]]]]}"##)
+    }
+
+    #[test]
+    fn coloured_text_shows_its_colour() {
+        let html = |t: &str| inline_html(t, "#a", false, &look(), 14);
+        assert_eq!(
+            html("<!--fili: color=red-->a **b**<!--/fili--> c"),
+            "<span style=\"color:#ff0000;\">a </span><strong><span style=\"color:#ff0000;\">b</span></strong> c"
+        );
+        let h = html("x\n<!--fili: .big fill=#11223344-->y<!--/fili-->");
+        assert!(h.contains("background-color:#44112233;font-size:21px;font-weight:700;\">y</span>"), "{h}");
+        let h = html("<!--fili: color=red-->[@Ann](mailto:a@b.c) #tag");
+        assert!(h.contains("href=\"person:mailto:a@b.c\""), "{h}");
+        assert!(!h.contains(spans::GUARD) && !h.contains("raw HTML"), "{h}");
+
+        for t in [
+            "<!--fili: color=red-->é **b** <!--fili: .big-->c<!--/fili--><!--/fili--> d",
+            "a\n<!--fili: color=red-->**b**<!--/fili-->",
+            "# <!--fili: color=red-->b",
+        ] {
+            assert_eq!(plain(&highlight(t, "#a", "#m", &look(), 14)), t, "{t:?}");
+        }
+        let h = highlight("a\n<!--fili: color=red-->**b** [c](u)<!--/fili-->", "#a", "#m", &look(), 14);
+        assert!(h.contains("color:#m;font-size:9px;\">&lt;!--fili: color=red--&gt;</span>"), "{h}");
+        assert!(h.contains("color:#ff0000;font-weight:600;color:#m;\">**</span>"), "{h}");
+        assert!(h.contains("color:#ff0000;font-weight:600;\">b</span>"), "{h}");
+        assert!(h.contains("color:#ff0000;\">c</span>"), "{h}");
+    }
+
+    #[test]
+    fn colours_are_cleared_and_kept_by_a_change_of_case() {
+        let t = "<!--fili: color=red-->**late**<!--/fili--> b";
+        let at = t.find("late").unwrap();
+        assert_eq!(rewrite(t, at, at + 4, "clear", &look()), ("late b".into(), 0, 4));
+        let (upper, ..) = rewrite(t, 5, t.len(), "case:upper", &look());
+        assert_eq!(upper, "<!--fili: color=red-->**LATE**<!--/fili--> B");
+    }
+
     const NOTE: &str = "---\ntags: [a, b]\naliases:\n  - X\n---\n\n# Title\n\nSome *text* with [[Link|alias]] and #tag.\nA hard break line.\n\n## Tasks\n- [ ] first\n- [x] done\n  - nested bullet\n    continued\n1. one\n2) two\n\n> [!warning]- Careful\n> body line\n>\n> second\n\n> a quote\n\n```rust\nfn main() {}\n```\n\n---\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n\nText\n===\n\n   \n\nend";
 
     #[test]
@@ -1046,7 +1114,7 @@ mod tests {
 
     #[test]
     fn a_selection_is_cleared_or_recased() {
-        let done = |t: &str, a, b, how| rewrite(t, a, b, how);
+        let done = |t: &str, a, b, how| rewrite(t, a, b, how, &Look::default());
         assert_eq!(
             done("a **bold** b", 4, 8, "clear"),
             ("a bold b".into(), 2, 6)
@@ -1122,8 +1190,7 @@ mod tests {
         let h = inline_html(
             "Some *it* **bold** ~~gone~~ `#code` [[Note|alias]] #tag ==hi==",
             "#f00",
-            true,
-        );
+            true, &look(), 14);
         assert!(
             h.contains("<em>it</em>")
                 && h.contains("<strong>bold</strong>")
@@ -1134,9 +1201,9 @@ mod tests {
         assert!(h.contains("alias</a>"), "{h}");
         assert!(h.contains("<span style=\"color:#f00\">#tag</span>"), "{h}");
         assert!(!h.starts_with("<p>"), "{h}");
-        assert_eq!(inline_html("- not a list", "#f00", true), "- not a list");
-        assert_eq!(inline_html("1. not a list", "#f00", true), "1. not a list");
-        assert_eq!(inline_html("a\nb", "#f00", true), "a<br />\nb");
+        assert_eq!(inline_html("- not a list", "#f00", true, &look(), 14), "- not a list");
+        assert_eq!(inline_html("1. not a list", "#f00", true, &look(), 14), "1. not a list");
+        assert_eq!(inline_html("a\nb", "#f00", true, &look(), 14), "a<br />\nb");
     }
 
     // The rich text of the block being edited keeps every character of the source, in order
@@ -1166,20 +1233,20 @@ mod tests {
             "",
             "**unclosed",
         ] {
-            assert_eq!(plain(&highlight(t, "#a", "#m")), t, "{t:?}");
+            assert_eq!(plain(&highlight(t, "#a", "#m", &look(), 14)), t, "{t:?}");
         }
-        let h = highlight("x **bold** y", "#a", "#m");
+        let h = highlight("x **bold** y", "#a", "#m", &look(), 14);
         assert!(h.contains("<span style=\"font-weight:600;color:#m;\">**</span><span style=\"font-weight:600;\">bold</span>"), "{h}");
-        let h = highlight("__b__", "#a", "#m");
+        let h = highlight("__b__", "#a", "#m", &look(), 14);
         assert!(h.contains("font-weight:600;\">b<"), "{h}");
-        let h = highlight("`c` [l](u) #t", "#a", "#m");
+        let h = highlight("`c` [l](u) #t", "#a", "#m", &look(), 14);
         assert!(h.contains("color:#m;\">`</span>"), "{h}");
         assert!(
             h.contains("color:#a;\">l</span>") && h.contains("color:#m;\">](u)</span>"),
             "{h}"
         );
         assert!(h.contains("color:#a;\">#t</span>"), "{h}");
-        let h = highlight("# h **b**", "#a", "#m");
+        let h = highlight("# h **b**", "#a", "#m", &look(), 14);
         assert!(h.contains("font-weight:600;\">b<"), "{h}");
     }
 
@@ -1188,20 +1255,18 @@ mod tests {
         let h = inline_html(
             "on 2026-12-10 (2026-01-02) `2026-12-10` [2026-12-10](http://x) 2026-13-01 x2026-12-10",
             "#a",
-            true,
-        );
+            true, &look(), 14);
         assert_eq!(h.matches("href=\"date:").count(), 2, "{h}");
         let h = inline_html(
             "[@Ann](mailto:a@b.c) [write](mailto:a@b.c) [f](file:///tmp/a%20b.pdf)",
             "#a",
-            true,
-        );
+            true, &look(), 14);
         assert!(h.contains("href=\"person:mailto:a@b.c\">@Ann"), "{h}");
         assert!(h.contains("href=\"mailto:a@b.c\">write"), "{h}");
         assert!(h.contains("href=\"localfile:///tmp/a%20b.pdf\""), "{h}");
         // A link to a mail (Facteur) stays as it is: the editor hands it to its application
         for link in ["message:%3Ca@b.c%3E", "message://%3Ca@b.c%3E"] {
-            let h = inline_html(&format!("[Hi]({link})"), "#a", true);
+            let h = inline_html(&format!("[Hi]({link})"), "#a", true, &look(), 14);
             assert!(h.contains("href=\"message:%3Ca@b.c%3E\""), "{h}");
         }
     }

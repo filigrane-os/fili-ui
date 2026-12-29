@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.44.0
+
+- `FiliBlockEditor`: coloured text, backgrounds and named styles (Fili Layout), from the bar over a selection and the context
+  menu: eight colours of the theme, an exact colour, the styles of the document, of its style sheets and the built-in ones,
+  New Style from Selection. Enter and Backspace cut and join a coloured text; half a comment deleted is put back; Clear
+  Formatting takes the colours away. HTML export and printing show them. `openLookMenu` opens the menus from the host.
+- `fili_ui::markdown::spans`: `stripped` gives a text without its colour comments, for excerpts and search.
+- `FiliValueField`: a small card to type one checked value.
+- `FiliMenu`: the arrow keys skip separators and unavailable entries in a submenu too; a submenu opens beside its entry when
+  separators come before it.
+- The feature `editor` depends on `fili-layout`.
+
 ## 0.43.1
 
 - `FiliWindowDecor`: a window that was open before a theme with a frame was chosen, or that went through a theme without
