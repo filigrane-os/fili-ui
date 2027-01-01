@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `FiliBlockEditor` as a field of a form, for a message: `inForm`, `leaving(direction)`, and `under` / `underTop` for what is
+  shown under the text. `FiliMarkdown.fromPlain` and `fili_ui::markdown::plain::escaped` turn the text of someone else into
+  Markdown that shows it as it is; `export::export_inside` sends only the pictures of one folder.
+- `FiliBlockEditor`: the "/", "[[" and "@" lists are never cut by a small editor, they scroll in the room there is.
+- The plain text of an export no longer ends with a backslash the lines that go on with the next one.
 - `FiliBlockEditor`: blocks selected with the mouse scroll the page at its edges as long as the button is held, and the
   selection follows the block under the pointer (one was missing, and nothing moved with the mouse still).
 

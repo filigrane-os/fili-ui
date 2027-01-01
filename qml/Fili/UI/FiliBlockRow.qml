@@ -352,13 +352,14 @@ Item {
             id: gutter
             // Right of a float on the right: left of it is the text
             x: row.side === "right" ? body.x + body.width + 6
-                : (row.listy && row.model.depth > 0 ? body.x - row.markerWidth : Math.min(body.x - row.markerWidth, row.edge)) - width - 6
+                : (row.listy && row.model.depth > 0 ? body.x - row.markerWidth : Math.min(body.x - row.markerWidth, row.edge)) - width - (row.editor.inForm ? 2 : 6)
             y: row.firstLine - height / 2
             spacing: 0
             visible: !row.properties
             opacity: ((hover.hovered || overCell.hovered || overBody.hovered || overGutter.hovered) && !row.editor.dragging) || drag.active ? 1 : 0
             HoverHandler { id: overGutter; margin: 8 }
             Text {
+                visible: !row.editor.inForm
                 width: 22
                 height: 24
                 text: "+"
