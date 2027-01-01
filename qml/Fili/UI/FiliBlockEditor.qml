@@ -955,7 +955,9 @@ FocusScope {
         // An item of its own: giving the focus to the editor (a scope) would give it back to the text being typed in,
         // and Delete would then erase a character instead of the blocks
         blockKeys.forceActiveFocus();
-        columns.reveal(selB);
+        // Under the mouse the page scrolls at its edges (edgeScroll): a jump here would leave the pointer on another block
+        if (watcher.anchor < 0)
+            columns.reveal(selB);
     }
     // Where Shift+click starts its selection: the block being edited, or the first one of the last block selection (kept when
     // the selection is cleared by the same click)
@@ -2948,12 +2950,31 @@ FocusScope {
                     anchor = -1;
                 }
             }
-            onPointChanged: {
+            onPointChanged: reach()
+            // The selection goes to the block under the pointer, or to the nearest in sight when it is out of the page
+            function reach() {
                 if (!active || anchor < 0 || ed.dragging)
                     return;
-                const j = indexAt(point.position);
+                const j = indexAt(Qt.point(point.position.x, Math.max(0, Math.min(list.height - 1, point.position.y))));
                 if (j >= 0 && (j !== anchor || ed.blockMode))
                     ed.selectBlocks(anchor, j);
+            }
+        }
+        // At the edges, or out of the page, it scrolls as long as the button is held, faster further out
+        Timer {
+            id: edgeScroll
+            readonly property real edge: 24
+            readonly property real past: watcher.point.position.y < edge ? watcher.point.position.y - edge : Math.max(0, watcher.point.position.y - list.height + edge)
+            interval: 16
+            repeat: true
+            running: watcher.active && watcher.anchor >= 0 && ed.blockMode && !ed.dragging && past !== 0
+            onTriggered: {
+                const low = list.originY, high = Math.max(low, low + list.contentHeight - list.height);
+                const to = Math.max(low, Math.min(high, list.contentY + Math.sign(past) * Math.min(24, 2 + Math.abs(past) / 4)));
+                if (to === list.contentY)
+                    return;
+                list.contentY = to;
+                watcher.reach();
             }
         }
     }

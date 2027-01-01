@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `FiliBlockEditor`: blocks selected with the mouse scroll the page at its edges as long as the button is held, and the
+  selection follows the block under the pointer (one was missing, and nothing moved with the mouse still).
+
 ## 0.46.0
 
 - `FiliBlockEditor`: the look of any block (Fili Layout, `<!-- fili: .boxed width=wide -->` above it), from Block Layout in
