@@ -82,11 +82,16 @@ The colours are those of the theme; the styles come from `fili.define` in the fr
 (excerpt, search, titles) takes the comments out with `fili_ui::markdown::spans::stripped`.
 
 **Without a file** (a message being written): `openText(markdown)`, `text()`, `edited()`; set `showTitle: false`.
+`inForm: true` makes it a field of a form: it takes its whole width but the room of the + and the handle, Tab leaves it
+(`leaving(direction)`: 1 to the next field, -1 to the one before) and Esc with nothing open goes on to the parent. `under`
+is a component drawn under the text and scrolled with it (the message answered); `underTop` is where it starts in the view.
+Text written by someone else (a `mailto:` link, a plain message) enters through `FiliMarkdown.fromPlain(text)`, which
+escapes it: it can hold no picture, link or HTML.
 
 **Sending the content**: the source is always Markdown, the output format is a conversion at the end,
 `fili_ui::markdown::export::export(markdown, base)` in Rust or `FiliMarkdown.convert(markdown, base)` in QML. It returns
 `html` (styles in the tags), `text` (clean Markdown without the colours, for `text/plain`) and `attachments` (local images, referred to by
-`cid:`). Front matter, `%% comments %%`, local paths and the address behind a mention are left out. The host shows the
+`cid:`). `export_inside(markdown, folder)` only takes the images of that folder. Front matter, `%% comments %%`, local paths and the address behind a mention are left out. The host shows the
 attachments before sending. A received HTML message to quote, or a signature, is appended after the conversion, never
 edited here.
 

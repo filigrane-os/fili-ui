@@ -29,6 +29,18 @@ pub struct Attachment {
 
 /// `base`: the folder relative image paths start from; without it they are left out.
 pub fn export(markdown: &str, base: Option<&Path>) -> Export {
+    exported(markdown, base, None)
+}
+
+/// A message being written: only the pictures of `folder` (its own) go out with it. One named elsewhere on this computer,
+/// by a pasted text for instance, is left out.
+pub fn export_inside(markdown: &str, folder: &Path) -> Export {
+    // A folder that is not there holds nothing
+    let inside = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+    exported(markdown, Some(folder), Some(&inside))
+}
+
+fn exported(markdown: &str, base: Option<&Path>, inside: Option<&Path>) -> Export {
     let source = spans::guarded(&obsidian(markdown));
     // The style sheets are notes beside this one
     let look = spans::look_of(markdown, &|link| {
@@ -41,7 +53,11 @@ pub fn export(markdown: &str, base: Option<&Path>) -> Export {
     let root = parse_document(&arena, &source, &options);
     let bounds = columns(root);
     let framed = frames_of(root, &look);
-    clean(root, base, &mut attachments);
+    clean(
+        root,
+        &|url| local_image(url, base).filter(|p| inside.is_none_or(|dir| p.starts_with(dir))),
+        &mut attachments,
+    );
     let coloured = spans::undress(root, &look, Target::Web);
     let mut text = String::new();
     // Writing to a String does not fail
@@ -314,6 +330,10 @@ fn unescape(markdown: &str) -> String {
             if c == '`' {
                 code = !code;
             }
+            // The mark of a line that goes on with the next one
+            if c == '\\' && !code && chars.peek() == Some(&'\n') {
+                continue;
+            }
             if c == '\\' && !code
                 && let Some(next) = chars.next_if(char::is_ascii_punctuation) {
                     out.push(next);
@@ -532,7 +552,7 @@ enum Change {
     Url(String),
 }
 
-fn clean<'a>(root: &'a AstNode<'a>, base: Option<&Path>, attachments: &mut Vec<Attachment>) {
+fn clean<'a>(root: &'a AstNode<'a>, image: &dyn Fn(&str) -> Option<PathBuf>, attachments: &mut Vec<Attachment>) {
     let nodes: Vec<_> = root.descendants().collect();
     for node in nodes {
         let change = match &node.data.borrow().value {
@@ -559,7 +579,7 @@ fn clean<'a>(root: &'a AstNode<'a>, base: Option<&Path>, attachments: &mut Vec<A
             }
             NodeValue::Image(l) => match scheme(&l.url).as_deref() {
                 Some("http" | "https") => Change::Keep,
-                _ => match local_image(&l.url, base) {
+                _ => match image(&l.url) {
                     Some(path) => {
                         let cid = if let Some(a) = attachments.iter().find(|a| a.path == path) { a.cid.clone() } else {
                             let cid = format!("image{}@filigrane", attachments.len() + 1);
@@ -833,5 +853,28 @@ mod tests {
         // Without a folder to start from, a relative path names nothing
         assert!(export(md, None).attachments.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_message_sends_only_its_own_pictures() {
+        let top = std::env::temp_dir().join(format!("fili-inside-{}", std::process::id()));
+        let own = top.join("draft");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join("a.png"), b"x").unwrap();
+        std::fs::write(top.join("private.png"), b"x").unwrap();
+        std::os::unix::fs::symlink(top.join("private.png"), own.join("link.png")).unwrap();
+        let outside = top.join("private.png");
+        let md = format!(
+            "![a](a.png) ![b](../private.png) ![c]({0}) ![d](file://{0}) ![e](link.png) ![[{0}]]",
+            outside.display()
+        );
+        let e = export_inside(&md, &own);
+        assert_eq!(e.attachments.len(), 1, "{:?}", e.attachments);
+        assert!(e.attachments[0].path.ends_with("draft/a.png"));
+        assert_eq!(e.html.matches("<img").count(), 1, "{}", e.html);
+        assert!(!e.html.contains(top.to_str().unwrap()), "{}", e.html);
+        assert!(!e.text.contains(top.to_str().unwrap()), "{}", e.text);
+        assert!(export_inside(&md, &top.join("none")).attachments.is_empty());
+        let _ = std::fs::remove_dir_all(&top);
     }
 }

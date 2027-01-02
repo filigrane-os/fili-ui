@@ -22,6 +22,14 @@ FocusScope {
     property string stamp: ""
     // The name of the note above its blocks, edited to rename it
     property bool showTitle: true
+    // The text is one field of a form (a message being written): its column takes the width of the form, but the
+    // room of the + and the handle; Tab outside a list goes to the next field (`leaving` 1, or -1 back) and Esc is the form's
+    property bool inForm: false
+    signal leaving(int direction)
+    // What the application shows under the text, scrolled with it (the message answered): a component as wide as the
+    // column, its height its own. `underTop`: where it starts, from the top of the view
+    property Component under: null
+    readonly property real underTop: list.footerItem ? list.footerItem.y + list.footerItem.underY - list.contentY : 0
     // Names offered after "[[", and the notes that link to this one: [{path, title, folder}]
     property var titles: []
     property var backlinks: []
@@ -107,10 +115,11 @@ FocusScope {
 
     readonly property int bodySize: FiliTheme.size + 2
     // A readable column in the middle, with room for the handles on its left
-    readonly property int columnWidth: Math.min(list.width - 2 * 64, 760)
-    readonly property int columnX: Math.round((list.width - columnWidth) / 2)
+    readonly property int columnWidth: inForm ? list.width - columnX - FiliTheme.margin : Math.min(list.width - 2 * 64, 760)
+    // In a form, just the room of the + and the handle (FiliBlockRow, gutter)
+    readonly property int columnX: inForm ? 44 : Math.round((list.width - columnWidth) / 2)
     // The most a wide block takes: the handles keep their room
-    readonly property int pageWidth: Math.max(columnWidth, list.width - 2 * 48)
+    readonly property int pageWidth: inForm ? columnWidth : Math.max(columnWidth, list.width - 2 * 48)
 
     // The rows floating on a side
     property var floatRows: []
@@ -955,7 +964,9 @@ FocusScope {
         // An item of its own: giving the focus to the editor (a scope) would give it back to the text being typed in,
         // and Delete would then erase a character instead of the blocks
         blockKeys.forceActiveFocus();
-        columns.reveal(selB);
+        // Under the mouse the page scrolls at its edges (edgeScroll): a jump here would leave the pointer on another block
+        if (watcher.anchor < 0)
+            columns.reveal(selB);
     }
     // Where Shift+click starts its selection: the block being edited, or the first one of the last block selection (kept when
     // the selection is cleared by the same click)
@@ -1056,12 +1067,13 @@ FocusScope {
         const p = it.foot(ed);
         turnMenu.current = 0;
         turnMenu.x = Math.max(8, Math.min(p.x, ed.width - turnMenu.width - 8));
-        turnMenu.y = Math.max(8, Math.min(p.y, ed.height - turnMenu.height - 8));
+        turnMenu.y = Qt.binding(() => Math.max(8, Math.min(p.y, ed.height - turnMenu.height - 8)));
         turnMenu.visible = true;
     }
     FiliBlockMenu {
         id: turnMenu
         visible: false
+        maxHeight: Math.min(320, ed.height - 24)
         all: slash.kinds.filter(x => x.id !== "divider" && x.id !== "property" && x.id !== "table")
         // From the bar over a selection, the selection is put back on the new block
         onPicked: item => {
@@ -1707,9 +1719,13 @@ FocusScope {
         }
         const ctrl = e.modifiers & Qt.ControlModifier, shift = e.modifiers & Qt.ShiftModifier;
         e.accepted = true;
-        if (e.key === Qt.Key_Escape)
+        if (e.key === Qt.Key_Escape) {
+            const i = selTo;
             clearSelection();
-        else if (ctrl && shift && (e.key === Qt.Key_Up || e.key === Qt.Key_Down))
+            // Back in the text: the next Esc is the form's
+            if (inForm)
+                focusBlock(i, -1);
+        } else if (ctrl && shift && (e.key === Qt.Key_Up || e.key === Qt.Key_Down))
             moveCurrent(e.key === Qt.Key_Up ? -1 : 1);
         else if (e.key === Qt.Key_Up)
             shift ? selectBlocks(selA, selB - 1) : selectBlocks(selFrom - 1, selFrom - 1);
@@ -1835,6 +1851,8 @@ FocusScope {
             return true;
         }
         if (k === Qt.Key_Escape) {
+            if (inForm)
+                return false;
             selectBlocks(i, i);
             return true;
         }
@@ -1853,6 +1871,10 @@ FocusScope {
         if (k === Qt.Key_Tab || k === Qt.Key_Backtab) {
             if (isList(i))
                 return indent(i, k === Qt.Key_Backtab || shift ? -1 : 1);
+            if (inForm && b.kind !== "code") {
+                leaving(k === Qt.Key_Backtab || shift ? -1 : 1);
+                return true;
+            }
             return b.kind !== "code";
         }
         if (shift && k === Qt.Key_Up && firstLine && (noSel || edit.selectionStart === 0)) {
@@ -2165,6 +2187,17 @@ FocusScope {
         });
     }
 
+    // Opens a list under a line (`bottom`), or above it (`top`) when there is more room: whole on the page, whatever its
+    // height, it scrolls past what is free.
+    // `grows`: its lines come later
+    function dropMenu(menu, most, top, bottom, grows) {
+        const frame = 2 * FiliTheme.space1, free = ed.height - bottom - 8 - frame, over = top - 8 - frame;
+        menu.maxHeight = most;
+        const below = (grows ? most : menu.height - frame) <= free || free >= over;
+        menu.maxHeight = Math.max(56, Math.min(most, below ? free : over));
+        menu.y = below ? bottom : Qt.binding(() => top - menu.height);
+    }
+
     // ---- "/" menu ----------------------------------------------------------------------------------------
     function updateSlash(i, text) {
         const b = blocks.get(i);
@@ -2176,7 +2209,7 @@ FocusScope {
             slash.index = i;
             slash.query = text.slice(1);
             slash.x = Math.min(p.x, ed.width - slash.width - 8);
-            slash.y = p.y + slash.height > ed.height ? Math.max(8, p.y - it.drawing.height - slash.height) : p.y;
+            dropMenu(slash, 320, p.y - it.drawing.height, p.y);
             slash.visible = true;
         } else if (slash.index === i) {
             slash.visible = false;
@@ -2185,7 +2218,8 @@ FocusScope {
     // The kinds of block, then what can be inserted: the web link, and what the host offers
     function slashEntries() {
         const group = FiliHost.tr("Insert");
-        return slash.kinds.concat([2, 3, 4].map(n => ({ id: "columns:" + n, label: FiliHost.tr("%1 Columns").arg(n), hint: "", columns: n })), [{ id: "web-link", label: FiliHost.tr("Web Link"), hint: "Ctrl+K", group: group }],
+        // A field of a form has no properties
+        return slash.kinds.filter(k => !inForm || k.id !== "property").concat([2, 3, 4].map(n => ({ id: "columns:" + n, label: FiliHost.tr("%1 Columns").arg(n), hint: "", columns: n })), [{ id: "web-link", label: FiliHost.tr("Web Link"), hint: "Ctrl+K", group: group }],
             inserts.map(x => ({ id: "insert:" + x.id, label: x.label, hint: x.hint || "", group: group, what: x })));
     }
     FiliBlockMenu {
@@ -2290,7 +2324,7 @@ FocusScope {
         atMenu.ticket = 0;
         atMenu.all = c.trigger === "@" ? days(c.typed) : [];
         atMenu.x = Math.max(8, Math.min(p.x, ed.width - atMenu.width - 8));
-        atMenu.y = p.y + 4 + atMenu.maxHeight > ed.height ? Math.max(8, p.y - r.height - atMenu.maxHeight - 8) : p.y + 4;
+        dropMenu(atMenu, 280, p.y - r.height, p.y + 4, true);
         atMenu.visible = true;
         if (c.typed !== "" || c.trigger === "heading")
             peopleTimer.restart();
@@ -2675,7 +2709,7 @@ FocusScope {
         linkMenu.pos = edit.cursorPosition;
         linkMenu.query = m[1];
         linkMenu.x = Math.max(8, Math.min(p.x, ed.width - linkMenu.width - 8));
-        linkMenu.y = p.y + linkMenu.height > ed.height ? p.y - r.height - linkMenu.height : p.y + 4;
+        dropMenu(linkMenu, 320, p.y - r.height, p.y + 4);
         linkMenu.visible = true;
     }
     FiliBlockMenu {
@@ -2713,6 +2747,8 @@ FocusScope {
         onDropped: drop => ed.takeDrop(drop)
     }
 
+    // From the top of the header to the end of the last block
+    readonly property real textHeight: list.footerItem ? list.footerItem.y - list.originY : 0
     ListView {
         id: list
         onContentYChanged: if (ed.textSel) Qt.callLater(ed.placeBar)
@@ -2726,7 +2762,7 @@ FocusScope {
         // The name of the note, edited in place to rename it
         header: Item {
             width: list.width
-            height: ed.showTitle && ed.loaded ? title.height + 40 : 28
+            height: ed.showTitle && ed.loaded ? title.height + 40 : ed.inForm ? FiliTheme.space1 : 28
             function edit() {
                 title.forceActiveFocus();
                 title.selectAll();
@@ -2789,12 +2825,15 @@ FocusScope {
             }
         }
         footer: Item {
+            readonly property real underY: below.height
             width: list.width
-            height: below.height + (mentions.visible ? mentions.height + 32 : 0)
+            height: below.height + underLoader.height + (mentions.visible ? mentions.height + 32 : 0)
             Item {
                 id: below
                 width: parent.width
-                height: ed.loaded ? Math.max(80, list.height / 4) : 0
+                // A form is filled by the text: what goes under it stays at the bottom while the text is short
+                height: !ed.loaded ? 0 : !ed.inForm ? Math.max(80, list.height / 4)
+                    : Math.max(FiliTheme.space5, list.height - ed.textHeight - underLoader.height)
                 // A click under the last block edits it, or adds a paragraph after a block that is not one
                 TapHandler {
                     enabled: ed.loaded
@@ -2807,10 +2846,18 @@ FocusScope {
                     }
                 }
             }
+            Loader {
+                id: underLoader
+                anchors.top: below.bottom
+                x: ed.columnX
+                width: ed.columnWidth
+                height: item && ed.loaded ? item.implicitHeight : 0
+                sourceComponent: ed.under
+            }
             Column {
                 id: mentions
                 visible: ed.loaded && ed.backlinks.length > 0
-                anchors.top: below.bottom
+                anchors.top: underLoader.bottom
                 x: ed.columnX
                 width: ed.columnWidth
                 spacing: 2
@@ -2948,12 +2995,31 @@ FocusScope {
                     anchor = -1;
                 }
             }
-            onPointChanged: {
+            onPointChanged: reach()
+            // The selection goes to the block under the pointer, or to the nearest in sight when it is out of the page
+            function reach() {
                 if (!active || anchor < 0 || ed.dragging)
                     return;
-                const j = indexAt(point.position);
+                const j = indexAt(Qt.point(point.position.x, Math.max(0, Math.min(list.height - 1, point.position.y))));
                 if (j >= 0 && (j !== anchor || ed.blockMode))
                     ed.selectBlocks(anchor, j);
+            }
+        }
+        // At the edges, or out of the page, it scrolls as long as the button is held, faster further out
+        Timer {
+            id: edgeScroll
+            readonly property real edge: 24
+            readonly property real past: watcher.point.position.y < edge ? watcher.point.position.y - edge : Math.max(0, watcher.point.position.y - list.height + edge)
+            interval: 16
+            repeat: true
+            running: watcher.active && watcher.anchor >= 0 && ed.blockMode && !ed.dragging && past !== 0
+            onTriggered: {
+                const low = list.originY, high = Math.max(low, low + list.contentHeight - list.height);
+                const to = Math.max(low, Math.min(high, list.contentY + Math.sign(past) * Math.min(24, 2 + Math.abs(past) / 4)));
+                if (to === list.contentY)
+                    return;
+                list.contentY = to;
+                watcher.reach();
             }
         }
     }
