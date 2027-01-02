@@ -210,7 +210,7 @@ Item {
     onHiddenReadyChanged: if (edit.ready && !mono && source.includes("<!--")) render()
     // The text of the TextEdit as Markdown source (the rich text holds the same characters)
     function plain() {
-        if (mono)
+        if (mono && edit.textFormat === TextEdit.PlainText)
             return edit.text;
         return edit.getText(0, edit.length).replace(/\u2028/g, "\n").replace(/\u00a0/g, " ").replace(/\ufffc/g, "");
     }
@@ -235,6 +235,9 @@ Item {
     function render() {
         const a = edit.selectionStart, b = edit.selectionEnd, p = edit.cursorPosition;
         edit.updating = true;
+        // Here and not bound to the kind: leaving rich text, Qt puts the HTML of the field in it as its text, which would
+        // be taken for typing
+        edit.textFormat = mono ? TextEdit.PlainText : TextEdit.RichText;
         edit.text = mono ? source : FiliMarkdown.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString(), editor.look, fontSize);
         edit.rendered = source;
         // A selection keeps the end the cursor was on
@@ -599,7 +602,6 @@ Item {
                             font.weight: row.fontWeight
                             horizontalAlignment: row.textAlign
                             wrapMode: row.mono ? TextEdit.WrapAnywhere : TextEdit.Wrap
-                            textFormat: row.mono ? TextEdit.PlainText : TextEdit.RichText
                             selectByMouse: true
                             selectionColor: row.editor.blockMode ? "transparent" : FiliTheme.selectionText
                             selectedTextColor: row.textColor
