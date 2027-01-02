@@ -362,7 +362,6 @@ Item {
             opacity: ((hover.hovered || overCell.hovered || overBody.hovered || overGutter.hovered) && !row.editor.dragging) || drag.active ? 1 : 0
             HoverHandler { id: overGutter; margin: 8 }
             Text {
-                visible: !row.editor.inForm
                 width: 22
                 height: 24
                 text: "+"

@@ -82,7 +82,7 @@ The colours are those of the theme; the styles come from `fili.define` in the fr
 (excerpt, search, titles) takes the comments out with `fili_ui::markdown::spans::stripped`.
 
 **Without a file** (a message being written): `openText(markdown)`, `text()`, `edited()`; set `showTitle: false`.
-`inForm: true` makes it a field of a form: the text lines up with the other fields, Tab leaves it
+`inForm: true` makes it a field of a form: it takes its whole width but the room of the + and the handle, Tab leaves it
 (`leaving(direction)`: 1 to the next field, -1 to the one before) and Esc with nothing open goes on to the parent. `under`
 is a component drawn under the text and scrolled with it (the message answered); `underTop` is where it starts in the view.
 Text written by someone else (a `mailto:` link, a plain message) enters through `FiliMarkdown.fromPlain(text)`, which

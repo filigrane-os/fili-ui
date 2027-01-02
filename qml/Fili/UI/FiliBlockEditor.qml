@@ -22,8 +22,8 @@ FocusScope {
     property string stamp: ""
     // The name of the note above its blocks, edited to rename it
     property bool showTitle: true
-    // The text is one field of a form (a message being written): its column starts at the margin of the form, with the
-    // handle alone beside it; Tab outside a list goes to the next field (`left` 1, or -1 back) and Esc is the form's
+    // The text is one field of a form (a message being written): its column takes the width of the form, but the
+    // room of the + and the handle; Tab outside a list goes to the next field (`leaving` 1, or -1 back) and Esc is the form's
     property bool inForm: false
     signal leaving(int direction)
     // What the application shows under the text, scrolled with it (the message answered): a component as wide as the
@@ -115,8 +115,9 @@ FocusScope {
 
     readonly property int bodySize: FiliTheme.size + 2
     // A readable column in the middle, with room for the handles on its left
-    readonly property int columnWidth: inForm ? list.width - 2 * FiliTheme.margin : Math.min(list.width - 2 * 64, 760)
-    readonly property int columnX: Math.round((list.width - columnWidth) / 2)
+    readonly property int columnWidth: inForm ? list.width - columnX - FiliTheme.margin : Math.min(list.width - 2 * 64, 760)
+    // In a form, just the room of the + and the handle (FiliBlockRow, gutter)
+    readonly property int columnX: inForm ? 44 : Math.round((list.width - columnWidth) / 2)
     // The most a wide block takes: the handles keep their room
     readonly property int pageWidth: inForm ? columnWidth : Math.max(columnWidth, list.width - 2 * 48)
 
