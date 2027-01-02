@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.47.0
 
 - `FiliBlockEditor` as a field of a form, for a message: `inForm`, `leaving(direction)`, and `under` / `underTop` for what is
   shown under the text. `FiliMarkdown.fromPlain` and `fili_ui::markdown::plain::escaped` turn the text of someone else into
